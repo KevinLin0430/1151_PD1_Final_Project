@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 #define WALL 0
 #define EMPTY 1
@@ -7,6 +8,8 @@
 #define MOVE_DOWN 3
 #define MOVE_RIGHT 4
 #define MOVE_LEFT 5
+#define FOOD 6
+#define OBSTACLE 7
 
 void set_map_size(int *width, int *height);
 int **create_map(int width, int height);
@@ -16,11 +19,16 @@ void free_map(int **map, int height);
 
 void record_snake(int *snake_row, int *snake_col, int *snake_len, int *move, int width, int height);
 int snake_location(int *snake_row, int *snake_col, int snake_len, int row, int col);
-void move_snake(int *snake_row, int *snake_col, int snake_len, int move);
+void move_snake(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int move, int *score);
 void change_direction(int *move, char key);
 
+int count_block(int **map, int row, int col);
+void random_generate_item(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len, int item_type);
+int check_collision(int **map, int *snake_row, int*snake_col, int snake_len);
+
 int main(void){
-    int width = 0, height = 0;
+    int width = 0, height = 0, score = 0;
+    srand((int)time(NULL));
     
     set_map_size(&width, &height);
     printf("OK, the map size is %d * %d.\n", width, height);
@@ -47,18 +55,30 @@ int main(void){
     int move = MOVE_RIGHT;
     record_snake(snake_row, snake_col, &snake_len, &move, width, height);
 
-    printf("\n----- 1. Initial State (Facing RIGHT) -----\n");
+    int inner_area = (width - 2) * (height - 2);
+    int num_obstacle = inner_area / 12;
+
+    for(int i = 0; i < num_obstacle; i++){
+        random_generate_item(map, width, height, snake_row, snake_col, snake_len, OBSTACLE);
+    }
+    random_generate_item(map, width, height, snake_row, snake_col, snake_len, FOOD);
+
+    // test //
+    if(map[snake_row[0]][snake_col[0] + 1] == EMPTY)
+        map[snake_row[0]][snake_col[0] + 1] = FOOD;
+
+    printf("\n----- START -----\n");
     print_map_snake(map, width, height, snake_row, snake_col, snake_len);
 
-    change_direction(&move, 'a');
-    move_snake(snake_row, snake_col, snake_len, move);
-    printf("\n----- 2. Pressed 'a' -----\n");
+    move_snake(map, width, height, snake_row, snake_col, &snake_len, move, &score);
+    printf("\n----- MOVE -----\n");
     print_map_snake(map, width, height, snake_row, snake_col, snake_len);
 
-    change_direction(&move, 's');
-    move_snake(snake_row, snake_col, snake_len, move);
-    printf("\n----- 3. Pressed 's' -----\n");
-    print_map_snake(map, width, height, snake_row, snake_col, snake_len);
+    if(check_collision(map, snake_row, snake_col, snake_len)){
+        printf("GAME OVER");
+    }else{
+        printf("SAFE!");
+    }
 
     free(snake_row);
     free(snake_col);
@@ -122,8 +142,12 @@ void print_map_snake(int **map, int width, int height, int *snake_row, int *snak
                 printf("o");
             }else if(map[r][c] == WALL){
                 printf("#");
-            }else{
+            }else if(map[r][c] == EMPTY){
                 printf(".");
+            }else if(map[r][c] == FOOD){
+                printf("*");
+            }else if(map[r][c] == OBSTACLE){
+                printf("X");
             }
         }
         printf("\n");
@@ -159,8 +183,11 @@ int snake_location(int *snake_row, int *snake_col, int snake_len, int row, int c
     return 0;
 }
 
-void move_snake(int *snake_row, int *snake_col, int snake_len, int move){
-    for(int i = snake_len - 1; i > 0; i--){
+void move_snake(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int move, int *score){
+    int tail_row = snake_row[*snake_len - 1];
+    int tail_col = snake_col[*snake_len - 1];
+
+    for(int i = *snake_len - 1; i > 0; i--){
         snake_row[i] = snake_row[i - 1];
         snake_col[i] = snake_col[i - 1];
     }
@@ -178,6 +205,16 @@ void move_snake(int *snake_row, int *snake_col, int snake_len, int move){
         case MOVE_RIGHT:
             snake_col[0]++;
             break;
+    }
+
+    if(map[snake_row[0]][snake_col[0]] == FOOD){
+        snake_row[*snake_len] = tail_row;
+        snake_col[*snake_len] = tail_col;
+        (*snake_len)++;
+
+        map[snake_row[0]][snake_col[0]] = EMPTY;
+        (*score) += 10;
+        random_generate_item(map, width, height, snake_row, snake_col, *snake_len, FOOD);
     }
 }
 
@@ -201,4 +238,54 @@ void change_direction(int *move, char key){
     }
 
     *move = new_move;
+}
+
+int count_block(int **map, int row, int col){
+    int block = 0;
+    if(map[row - 1][col] == WALL || map[row - 1][col] == OBSTACLE)
+        block++;
+    if(map[row + 1][col] == WALL || map[row + 1][col] == OBSTACLE)
+        block++;
+    if(map[row][col - 1] == WALL || map[row][col - 1] == OBSTACLE)
+        block++;
+    if(map[row][col + 1] == WALL || map[row][col + 1] == OBSTACLE)
+        block++;
+
+    return block;
+}
+
+void random_generate_item(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len, int item_type){
+    int row, col;
+    int try = 0;
+
+    while(try < (width * height)){
+        try++;
+        row = rand() % (height - 2) + 1;
+        col = rand() % (width - 2) + 1;
+
+        if(map[row][col] != EMPTY || snake_location(snake_row, snake_col, snake_len, row, col))
+            continue;
+        if(item_type == OBSTACLE && row == snake_row[0] && col > snake_col[0] && col <= snake_col[0] + 2)
+            continue;
+        if(item_type == FOOD && count_block(map, row, col) >=3)
+            continue;
+
+        map[row][col] = item_type;
+        break;
+    }
+}
+
+int check_collision(int **map, int *snake_row, int*snake_col, int snake_len){
+    int head_row = snake_row[0];
+    int head_col = snake_col[0];
+
+    if(map[head_row][head_col] == WALL || map[head_row][head_col] == OBSTACLE)
+        return 1;
+
+    for(int i = 1; i < snake_len; i++){
+        if(head_row == snake_row[i] && head_col == snake_col[i])
+            return 1;
+    }
+
+    return 0;
 }
