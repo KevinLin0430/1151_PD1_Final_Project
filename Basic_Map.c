@@ -26,64 +26,75 @@ int count_block(int **map, int row, int col);
 void random_generate_item(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len, int item_type);
 int check_collision(int **map, int *snake_row, int*snake_col, int snake_len);
 
+void play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, int *score, int target_len);
+int ask_replay(void);
+
 int main(void){
-    int width = 0, height = 0, score = 0;
     srand((int)time(NULL));
     
-    set_map_size(&width, &height);
-    printf("OK, the map size is %d * %d.\n", width, height);
+    while(1){
+        int width = 0, height = 0, score = 0;
 
-    int **map = create_map(width, height);
-    if(map == NULL){
-        printf("Memory allocation failed!\n");
-        return 1;
-    }
+        set_map_size(&width, &height);
+        printf("OK, the map size is %d * %d.\n", width, height);
 
-    record_map(map, width, height);
+        int **map = create_map(width, height);
+        if(map == NULL){
+            printf("Memory allocation failed!\n");
+            return 1;
+        }
 
-    int *snake_row = (int *)malloc(width * height * sizeof(int));
-    int *snake_col = (int *)malloc(width * height * sizeof(int));
-    if(snake_row == NULL || snake_col == NULL){
-        printf("Snake memory allocation failed!\n");
+        record_map(map, width, height);
+
+        int *snake_row = (int *)malloc(width * height * sizeof(int));
+        int *snake_col = (int *)malloc(width * height * sizeof(int));
+        if(snake_row == NULL || snake_col == NULL){
+            printf("Snake memory allocation failed!\n");
+            free(snake_row);
+            free(snake_col);
+            free_map(map, height);
+            return 1;
+        }
+
+        int snake_len = 0;
+        int move = MOVE_RIGHT;
+        record_snake(snake_row, snake_col, &snake_len, &move, width, height);
+
+        int inner_area = (width - 2) * (height - 2);
+        int num_obstacle = inner_area / 12;
+
+        for(int i = 0; i < num_obstacle; i++){
+            random_generate_item(map, width, height, snake_row, snake_col, snake_len, OBSTACLE);
+        }
+        random_generate_item(map, width, height, snake_row, snake_col, snake_len, FOOD);
+
+        // test //
+        if(map[snake_row[0]][snake_col[0] + 1] == EMPTY)
+            map[snake_row[0]][snake_col[0] + 1] = FOOD;
+
+        printf("\n----- START -----\n");
+        print_map_snake(map, width, height, snake_row, snake_col, snake_len);
+
+        move_snake(map, width, height, snake_row, snake_col, &snake_len, move, &score);
+        printf("\n----- MOVE -----\n");
+        print_map_snake(map, width, height, snake_row, snake_col, snake_len);
+
+        if(check_collision(map, snake_row, snake_col, snake_len)){
+            printf("GAME OVER");
+        }else{
+            printf("SAFE!");
+        }
+
         free(snake_row);
         free(snake_col);
         free_map(map, height);
-        return 1;
+
+        if(ask_replay() == 0){
+            break;
+        }
     }
 
-    int snake_len = 0;
-    int move = MOVE_RIGHT;
-    record_snake(snake_row, snake_col, &snake_len, &move, width, height);
-
-    int inner_area = (width - 2) * (height - 2);
-    int num_obstacle = inner_area / 12;
-
-    for(int i = 0; i < num_obstacle; i++){
-        random_generate_item(map, width, height, snake_row, snake_col, snake_len, OBSTACLE);
-    }
-    random_generate_item(map, width, height, snake_row, snake_col, snake_len, FOOD);
-
-    // test //
-    if(map[snake_row[0]][snake_col[0] + 1] == EMPTY)
-        map[snake_row[0]][snake_col[0] + 1] = FOOD;
-
-    printf("\n----- START -----\n");
-    print_map_snake(map, width, height, snake_row, snake_col, snake_len);
-
-    move_snake(map, width, height, snake_row, snake_col, &snake_len, move, &score);
-    printf("\n----- MOVE -----\n");
-    print_map_snake(map, width, height, snake_row, snake_col, snake_len);
-
-    if(check_collision(map, snake_row, snake_col, snake_len)){
-        printf("GAME OVER");
-    }else{
-        printf("SAFE!");
-    }
-
-    free(snake_row);
-    free(snake_col);
-    free_map(map, height);
-
+    printf("Thanks for playing!\n");
     return 0;
 }
 
@@ -288,4 +299,56 @@ int check_collision(int **map, int *snake_row, int*snake_col, int snake_len){
     }
 
     return 0;
+}
+
+void play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, int *score, int target_len){
+    char a;
+
+    while(1){
+        printf("\n---Score: %d | Length: %d---\n", *score, *snake_len);
+        print_map_snake(map, width, height, snake_row, snake_col, *snake_len);
+
+        printf("MOVE(W/A/S/D) or ENTER 'Z' to quit: ");
+        if(scanf(" %c", &a != 1)){
+            break;
+        }
+        if(a == 'z' || a == 'Z'){
+            printf("Exit.\n");
+            break;
+        }
+
+        change_direction(move, a);
+        move_snake(map, width, height, snake_row, snake_col, snake_len, *move, score);
+
+        if(check_collision(map, snake_row, snake_col, *snake_len)){
+            printf("\n---Score: %d | Length: %d---\n", *score, *snake_len);
+            print_map_snake(map, width, height, snake_row, snake_col, *snake_len);
+            printf("GAME OVER!\n");
+            break;
+        }
+        if(*snake_len >= target_len){
+            printf("\n---Score: %d | Length: %d---\n", *score, *snake_len);
+            print_map_snake(map, width, height, snake_row, snake_col, *snake_len);
+            printf("YOU WIN!\n");
+            break;
+        }
+    }
+}
+
+int ask_replay(void){
+    char choice;
+    while(1){
+        printf("\nDo you want to play again? (y/n): ");
+        if(scanf(" %c", &choice) == 1){
+            int ch;
+            while((ch = getchar()) != '\n' && ch != EOF);
+
+            if(choice == 'y' || choice == 'Y'){
+                return 1;
+            }else if(choice == 'n' || choice == 'N'){
+                return 0;
+            }
+        }
+        printf("Invalid input. Please enter 'y' or 'n'.\n");
+    }
 }
