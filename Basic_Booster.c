@@ -44,7 +44,7 @@ int main(void){
         int width = 0, height = 0, score = 0;
 
         set_map_size(&width, &height);
-        printf("OK, the map size is %d * %d.\n", width, height);
+        printf("OK, the map size is %d * %d.\n", width - 2, height - 2);
 
         int **map = create_map(width, height);
         if(map == NULL){
@@ -98,6 +98,8 @@ void set_map_size(int *width, int *height){
         printf("Please enter the map size(ex:5 5): ");
 
         if(scanf("%d %d", width, height) == 2 && *width >= 5 && *height >= 5){
+            *width += 2;
+            *height += 2;
             break;
         }else{
             printf("Invalid format or size(min 5 * 5), please try again.\n");
@@ -338,7 +340,7 @@ void play_continue(int **map, int width, int height, int *snake_row, int *snake_
                 record_snake(snake_row, snake_col, snake_len, move, width, height);
                 for(int i = 0; i < *snake_len; i++){
                     if(map[snake_row[i]][snake_col[i]] == OBSTACLE){
-                        map[snake_row[i]][snake_col[i]] == EMPTY;
+                        map[snake_row[i]][snake_col[i]] = EMPTY;
                     }
                 }
                 continue;
