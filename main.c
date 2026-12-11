@@ -47,13 +47,13 @@ int main(void){
         random_generate_item(map, width, height, snake_row, snake_col, snake_len, FOOD);
         random_generate_item(map, width, height, snake_row, snake_col, snake_len, BOOSTER);
 
-        play_continue(map, width, height, snake_row, snake_col, &snake_len, &move, &score, target_len);
+        int replay = play_continue(map, width, height, snake_row, snake_col, &snake_len, &move, &score, target_len);
 
         free(snake_row);
         free(snake_col);
         free_map(map, height);
 
-        if(ask_replay() == 0){
+        if(replay == 0){
             break;
         }
     }
