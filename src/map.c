@@ -3,6 +3,7 @@
 #include <string.h>
 #include "map.h"
 #include "snake.h"
+#include "raylib.h"
 
 void set_map_size(int *width, int *height){
     while(1){
@@ -52,28 +53,72 @@ void record_map(int **map, int width, int height){
     }
 }
 
-void print_map_snake(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len){
+static void draw_map(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len,
+                            int display_dir, int score, int target_len, int lives, int speed_up,
+                            const char *status, int one_block_size, int offset_x, int head_display){
+    DrawText(TextFormat("Score: %d  |  Length: %d/%d  |  Lives: %d  |  Speed: %s",
+                        score, snake_len, target_len, lives, (speed_up > 1) ? "FAST" : "NORMAL"), 16, 12, 18, RAYWHITE);
+    DrawText(TextFormat("Booster: %s", status), 16, 36, 16, (speed_up > 1) ? SKYBLUE : LIGHTGRAY);
+
     for(int r = 0; r < height; r++){
         for(int c = 0; c < width; c++){
-            if(r == snake_row[0] && c == snake_col[0]){
-                printf("@");
-            }else if(snake_location(snake_row, snake_col, snake_len, r, c)){
-                printf("o");
-            }else if(map[r][c] == WALL){
-                printf("#");
-            }else if(map[r][c] == EMPTY){
-                printf(".");
-            }else if(map[r][c] == FOOD){
-                printf("*");
-            }else if(map[r][c] == OBSTACLE){
-                printf("X");
-            }else if(map[r][c] == BOOSTER){
-                printf("?");
+            int x = offset_x + c * one_block_size;
+            int y = head_display + r * one_block_size;
+
+            if(map[r][c] == WALL){
+                DrawRectangle(x, y, one_block_size, one_block_size, (Color){65, 75, 92, 255});
+                DrawRectangleLines(x, y, one_block_size, one_block_size, (Color){45, 52, 64, 255});
+            }else{
+                Color floor_color = ((r + c) % 2 == 0) ? (Color){32, 38, 48, 255} : (Color){38, 45, 56, 255};
+                DrawRectangle(x, y, one_block_size, one_block_size, floor_color);
+
+                if(map[r][c] == OBSTACLE){
+                    DrawRectangle(x + 2, y + 2, one_block_size - 4, one_block_size - 4, (Color){190, 95, 45, 255});
+                }else if(map[r][c] == FOOD){
+                    DrawCircle(x + one_block_size / 2, y + one_block_size / 2, one_block_size * 0.35f, RED);
+                }else if(map[r][c] == BOOSTER){
+                    DrawRectangle(x + 4, y + 4, one_block_size - 8, one_block_size - 8, GOLD);
+                    DrawText("?", x + one_block_size / 2 - 4, y + one_block_size / 2 - 8, 16, BLACK);
+                }
             }
         }
-        printf("\n");
     }
+
+    Color body_color = (speed_up > 1) ? SKYBLUE : GREEN;
+    Color head_color = (speed_up > 1) ? YELLOW : LIME;
+
+    for(int i = snake_len - 1; i >= 1; i--){
+        int x = offset_x + snake_col[i] * one_block_size;
+        int y = head_display + snake_row[i] * one_block_size;
+        DrawRectangle(x + 1, y + 1, one_block_size - 2, one_block_size - 2, body_color);
+    }
+
+    int head_x = offset_x + snake_col[0] * one_block_size;
+    int head_y = head_display + snake_row[0] * one_block_size;
+    DrawRectangle(head_x + 1, head_y + 1, one_block_size - 2, one_block_size - 2, head_color);
+
+    float eye_r = one_block_size * 0.11f;
+    float e1_x = head_x + one_block_size * 0.5f, e1_y = head_y + one_block_size * 0.5f;
+    float e2_x = e1_x, e2_y = e1_y;
+
+    if(display_dir == MOVE_UP){
+        e1_x = head_x + one_block_size * 0.28f; e1_y = head_y + one_block_size * 0.28f;
+        e2_x = head_x + one_block_size * 0.72f; e2_y = head_y + one_block_size * 0.28f;
+    }else if(display_dir == MOVE_DOWN){
+        e1_x = head_x + one_block_size * 0.28f; e1_y = head_y + one_block_size * 0.72f;
+        e2_x = head_x + one_block_size * 0.72f; e2_y = head_y + one_block_size * 0.72f;
+    }else if(display_dir == MOVE_LEFT){
+        e1_x = head_x + one_block_size * 0.28f; e1_y = head_y + one_block_size * 0.28f;
+        e2_x = head_x + one_block_size * 0.28f; e2_y = head_y + one_block_size * 0.72f;
+    }else{
+        e1_x = head_x + one_block_size * 0.72f; e1_y = head_y + one_block_size * 0.28f;
+        e2_x = head_x + one_block_size * 0.72f; e2_y = head_y + one_block_size * 0.72f;
+    }
+
+    DrawCircle((int)e1_x, (int)e1_y, eye_r, BLACK);
+    DrawCircle((int)e2_x, (int)e2_y, eye_r, BLACK);
 }
+
 
 void free_map(int **map, int height){
     for(int r = 0; r < height; r++){
@@ -171,74 +216,145 @@ void random_generate_item(int **map, int width, int height, int *snake_row, int 
     }
 }
 
-void play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, int *score, int target_len){
-    char a;
+int play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, int *score, int target_len){
+    int one_block_size = 36;
+    if(width > 18 || height > 14){
+        one_block_size = 26;
+    }
+    int hud_height = 64;
+    int board_w = width * one_block_size;
+    int win_w = (board_w < 540) ? 540 : board_w;
+    int win_h = hud_height + height * one_block_size;
+    int offset_x = (win_w - board_w) / 2;
+
+    InitWindow(win_w, win_h, "Snake Game - PD1 Final Project");
+    SetTargetFPS(60);
+
     int lives = 1;
     int speed_up = 1;
     char status[64] = "None";
+    int dir_queue[2];
+    int queue_count = 0;
+    int next_move = *move;
+    float move_timer = 0.0f;
+    int is_started = 0;
+    int game_state = 0;
+    int replay = 0;
 
-    while(1){
-        printf("\n---Score: %d | Length: %d | Lives: %d | Speed: %s ---\n", *score, *snake_len, lives, (speed_up > 1) ? "FAST" : "NORMAL");
-        printf("Last Booster: %s\n", status);
-        print_map_snake(map, width, height, snake_row, snake_col, *snake_len);
+    while(!WindowShouldClose()){
+        float step_interval = (speed_up > 1) ? 0.14f : 0.26f;
 
-        printf("MOVE(W/A/S/D) or ENTER 'Z' to quit: ");
-        if((scanf(" %c", &a) != 1)){
-            break;
-        }
-        if(a == 'z' || a == 'Z'){
-            printf("Exit.\n");
-            break;
-        }
-        if(speed_up > 1){
-            speed_up--;
-        }
+        if(game_state == 0){
+            char key = 0;
+            if(IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP))
+                key = 'w';
+            else if(IsKeyPressed(KEY_S) || IsKeyPressed(KEY_DOWN))
+                key = 's';
+            else if(IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT))
+                key = 'a';
+            else if(IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT))
+                key = 'd';
 
-        change_direction(move, a, *snake_len);
-        move_snake(map, width, height, snake_row, snake_col, snake_len, *move, score, &lives, &speed_up, status);
+            if(key != 0){
+                if(!is_started){
+                    if(key == 'w' || key == 's' || key == 'd' || (key == 'a' && *snake_len == 1)){
+                        is_started = 1;
+                        int temp_move = *move;
+                        change_direction(&temp_move, key, *snake_len);
+                        if(temp_move != *move){
+                            dir_queue[0] = temp_move;
+                            queue_count = 1;
+                        }
+                        move_timer = step_interval;
+                    }
+                }else if(queue_count < 2){
+                    int base_dir = (queue_count == 0) ? *move : dir_queue[queue_count - 1];
+                    int temp_move = base_dir;
+                    change_direction(&temp_move, key, *snake_len);
 
-        if(check_collision(map, snake_row, snake_col, *snake_len)){
-            if(lives > 1){
-                lives--;
-                strcpy(status, "Extra Life used! Restart at center.");
-                record_snake(snake_row, snake_col, snake_len, move, width, height);
-                for(int i = 0; i < *snake_len; i++){
-                    if(map[snake_row[i]][snake_col[i]] == OBSTACLE){
-                        map[snake_row[i]][snake_col[i]] = EMPTY;
+                    if(temp_move != base_dir){
+                        dir_queue[queue_count] = temp_move;
+                        queue_count++;
+
+                        if(queue_count == 1 && move_timer >= step_interval * 0.5f){
+                            move_timer = step_interval;
+                        }
                     }
                 }
-                continue;
-            }else{
-                printf("\n---Score: %d | Length: %d---\n", *score, *snake_len);
-                print_map_snake(map, width, height, snake_row, snake_col, *snake_len);
-                printf("GAME OVER!\n");
+            }
+
+            if(is_started){
+                move_timer += GetFrameTime();
+
+                if(move_timer >= step_interval){
+                    move_timer = 0.0f;
+                    if(speed_up > 1){
+                        speed_up--;
+                    }
+                    if(queue_count > 0){
+                        *move = dir_queue[0];
+                        dir_queue[0] = dir_queue[1];
+                        queue_count--;
+                    }
+
+                    move_snake(map, width, height, snake_row, snake_col, snake_len, *move, score, &lives, &speed_up, status);
+
+                    if(check_collision(map, snake_row, snake_col, *snake_len)){
+                        if(lives > 1){
+                            lives--;
+                            strcpy(status, "Extra Life used! Restart at center.");
+                            record_snake(snake_row, snake_col, snake_len, move, width, height);
+                            next_move = *move;
+                            is_started = 0;
+                            move_timer = 0.0f;
+                            for(int i = 0; i < *snake_len; i++){
+                                if(map[snake_row[i]][snake_col[i]] == OBSTACLE){
+                                    map[snake_row[i]][snake_col[i]] = EMPTY;
+                                }
+                            }
+                        }else{
+                            game_state = 1;
+                        }
+                    }else if(*snake_len >= target_len){
+                        game_state = 2;
+                    }
+                }
+            }
+        }else{
+            if(IsKeyPressed(KEY_R)){
+                replay = 1;
                 break;
             }
         }
 
-        if(*snake_len >= target_len){
-            printf("\n---Score: %d | Length: %d---\n", *score, *snake_len);
-            print_map_snake(map, width, height, snake_row, snake_col, *snake_len);
-            printf("YOU WIN!\n");
-            break;
-        }
-    }
-}
+        int display_dir = (queue_count > 0) ? dir_queue[0] : *move;
 
-int ask_replay(void){
-    char choice;
-    while(1){
-        printf("\nDo you want to play again? (y/n): ");
-        if(scanf(" %c", &choice) == 1){
-            int ch;
-            while((ch = getchar()) != '\n' && ch != EOF);
+        BeginDrawing();
+        ClearBackground((Color){22, 26, 34, 255});
 
-            if(choice == 'y' || choice == 'Y'){
-                return 1;
-            }else if(choice == 'n' || choice == 'N'){
-                return 0;
+        draw_map(map, width, height, snake_row, snake_col, *snake_len,
+                display_dir, *score, target_len, lives, speed_up, status,
+                one_block_size, offset_x, hud_height);
+
+        if(game_state != 0){
+            DrawRectangle(0, win_h / 2 - 55, win_w, 110, (Color){0, 0, 0, 200});
+            if(game_state == 1){
+                DrawText("GAME OVER!", win_w / 2 - 90, win_h / 2 - 38, 28, RED);
+            }else{
+                DrawText("YOU WIN!", win_w / 2 - 70, win_h / 2 - 38, 28, GOLD);
             }
+            DrawText("Press [R] to Play Again  |  [ESC] to Quit", win_w / 2 - 175, win_h / 2 + 8, 18, RAYWHITE);
+        }else if(!IsWindowFocused()){
+            DrawRectangle(0, win_h / 2 - 25, win_w, 50, (Color){0, 0, 0, 180});
+            DrawText("Click inside this window to control!", win_w / 2 - 165, win_h / 2 - 10, 18, YELLOW);
+        }else if(!is_started){
+            DrawRectangle(0, win_h / 2 - 25, win_w, 50, (Color){0, 0, 0, 160});
+            DrawText("Press W / A / S / D to Start!", win_w / 2 - 145, win_h / 2 - 10, 20, GREEN);
         }
-        printf("Invalid input. Please enter 'y' or 'n'.\n");
+
+        EndDrawing();
     }
+
+    CloseWindow();
+    return replay;
 }
