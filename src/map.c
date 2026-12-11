@@ -97,6 +97,59 @@ int count_block(int **map, int row, int col){
     return block;
 }
 
+int leads_to_dead_end(int **map, int width, int height, int pre_row, int pre_col, int new_row, int new_col){
+    int dr[4] = {-1, 1, 0, 0};
+    int dc[4] = {0, 0, -1, 1};
+    int steps = 0;
+
+    while(steps < width * height){
+        int blocks = count_block(map, new_row, new_col);
+        if(blocks >= 3) return 1;
+        if(blocks <= 1) return 0;
+
+        int move = 0;
+        for(int i = 0; i < 4; i++){
+            int now_row = new_row + dr[i];
+            int now_col = new_col + dc[i];
+            if(now_row == pre_row && now_col == pre_col)
+                continue;
+            if(map[now_row][now_col] != WALL && map[now_row][now_col] != OBSTACLE){
+                pre_row = new_row;
+                pre_col = new_col;
+                new_row = now_row;
+                new_col = now_col;
+                move = 1;
+                break;
+            }
+        }
+        if(!move)
+            return 1;
+        steps++;
+    }
+    return 0;
+}
+
+int is_trapped(int **map, int width, int height, int row, int col){
+    int blocks = count_block(map, row, col);
+    if(blocks >= 3)
+        return 1;
+    if(blocks <= 1)
+        return 0;
+
+    int dr[4] = {-1, 1, 0, 0};
+    int dc[4] = {0, 0, -1, 1};
+    for(int i = 0; i < 4; i++){
+        int now_row = row + dr[i];
+        int now_col = col + dc[i];
+        if(map[now_row][now_col] != WALL && map[now_row][now_col] != OBSTACLE){
+            if(leads_to_dead_end(map, width, height, row, col, now_row, now_col)){
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
 void random_generate_item(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len, int item_type){
     int row, col;
     int try = 0;
@@ -110,7 +163,7 @@ void random_generate_item(int **map, int width, int height, int *snake_row, int 
             continue;
         if(item_type == OBSTACLE && row == snake_row[0] && col > snake_col[0] && col <= snake_col[0] + 2)
             continue;
-        if((item_type == FOOD || item_type == BOOSTER) && count_block(map, row, col) >=3)
+        if((item_type == FOOD || item_type == BOOSTER) && is_trapped(map, width, height, row, col))
             continue;
 
         map[row][col] = item_type;
