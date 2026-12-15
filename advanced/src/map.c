@@ -56,7 +56,9 @@ void record_map(int **map, int width, int height){
 static void draw_map(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len,
                             int display_dir, int score, int target_len, int lives, int speed_up,
                             const char *status, int one_block_size, int offset_x, int head_display,
-                            int combo, float combo_timer, float poison_timer, float golden_timer){
+                            int combo, float combo_timer, float poison_timer, float golden_timer, int level, float level_up_timer){
+    Color lv_color = (level_up_timer > 0.0f) ? GOLD : SKYBLUE;
+    DrawText(TextFormat("LV %d", level), 16, 10, 18, lv_color);
     DrawText(TextFormat("Score: %d  |  Length: %d/%d  |  Lives: %d  |  Speed: %s",
                         score, snake_len, target_len, lives, (speed_up > 1) ? "FAST" : "NORMAL"), 16, 12, 18, RAYWHITE);
     DrawText(TextFormat("Booster: %s", status), 16, 36, 16, (speed_up > 1) ? SKYBLUE : LIGHTGRAY);
@@ -278,6 +280,8 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
     SetTargetFPS(60);
 
     int lives = 1;
+    int level = 1;
+    float level_up_timer = 0.0f;
     int speed_up = 1;
     char status[64] = "None";
     int dir_queue[2];
@@ -296,7 +300,11 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
 
     while(!WindowShouldClose()){
         float dt = GetFrameTime();
-        float step_interval = (speed_up > 1) ? 0.14f : 0.26f;
+        float base_interval = 0.26f - (level - 1) * 0.02f;
+        if(base_interval < 0.12f){
+            base_interval = 0.12f;
+        }
+        float step_interval = (speed_up > 1) ? (base_interval * 0.55f) : base_interval;
 
         if(game_state == 0){
             char key = 0;
@@ -338,7 +346,10 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
             }
 
             if(is_started){
-
+                if(level_up_timer > 0.0f){
+                    level_up_timer -= dt;
+                    if(level_up_timer < 0.0f) level_up_timer = 0.0f;
+                }
                 if(combo_timer > 0.0f){
                     combo_timer -= dt;
                     if(combo_timer <= 0.0f){
@@ -346,7 +357,6 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
                         combo = 0;
                     }
                 }
-
                 if(poison_timer > 0.0f){
                     poison_timer -= dt;
                     if(poison_timer <= 0.0f){
@@ -388,6 +398,7 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
                     }
                 }
                 
+                
                 move_timer += dt;
 
                 if(move_timer >= step_interval){
@@ -402,6 +413,18 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
                     }
 
                     move_snake(map, width, height, snake_row, snake_col, snake_len, *move, score, &lives, &speed_up, status, &combo, &combo_timer, &poison_timer, &golden_timer);
+
+                    int target_level = (*score / LEVEL_UP_SCORE) + 1;
+                    while(level < target_level){
+                        level++;
+                        level_up_timer = 2.0f;
+                        int added = spawn_safe_obstacle(map, width, height, snake_row, snake_col, *snake_len);
+                        if(added){
+                            sprintf(status, "LEVEL UP! (LV %d - Speed UP & +1 Obstacle)", level);
+                        }else{
+                            sprintf(status, "LEVEL UP! (LV %d - Speed UP!)", level);
+                        }
+                    }
 
                     if(check_collision(map, snake_row, snake_col, *snake_len)){
                         if(lives > 1){
@@ -439,7 +462,7 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
         draw_map(map, width, height, snake_row, snake_col, *snake_len,
                 display_dir, *score, target_len, lives, speed_up, status,
                 one_block_size, offset_x, hud_height,
-                combo, combo_timer, poison_timer, golden_timer);
+                combo, combo_timer, poison_timer, golden_timer, level, level_up_timer);
 
         if(game_state != 0){
             DrawRectangle(0, win_h / 2 - 55, win_w, 110, (Color){0, 0, 0, 200});
@@ -462,4 +485,54 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
 
     CloseWindow();
     return replay;
+}
+
+int spawn_safe_obstacle(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len){
+    int empty_count = 0;
+    for(int r = 1; r < height - 1; r++){
+        for(int c = 1; c < width - 1; c++){
+            if(map[r][c] == EMPTY && !snake_location(snake_row, snake_col, snake_len, r, c)){
+                empty_count++;
+            }
+        }
+    }
+    if(empty_count <= snake_len + 6){
+        return 0;
+    }
+
+    int row, col;
+    int tries = 0;
+    while(tries < (width * height * 2)){
+        tries++;
+        row = rand() % (height - 2) + 1;
+        col = rand() % (width - 2) + 1;
+
+        if(map[row][col] != EMPTY || snake_location(snake_row, snake_col, snake_len, row, col))
+            continue;
+
+        if(abs(row - snake_row[0]) + abs(col - snake_col[0]) <= 3)
+            continue;
+
+        map[row][col] = OBSTACLE;
+        int traps_item = 0;
+        for(int r = 1; r < height - 1 && !traps_item; r++){
+            for(int c = 1; c < width - 1; c++){
+                int cell = map[r][c];
+                if(cell == FOOD || cell == BOOSTER || cell == GOLDEN_APPLE){
+                    if(is_trapped(map, width, height, r, c)){
+                        traps_item = 1;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if(traps_item){
+            map[row][col] = EMPTY;
+            continue;
+        }
+
+        return 1;
+    }
+    return 0;
 }
