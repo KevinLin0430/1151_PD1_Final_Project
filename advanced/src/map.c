@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include "map.h"
 #include "snake.h"
 #include "raylib.h"
@@ -104,6 +105,14 @@ static void draw_map(int **map, int width, int height, int *snake_row, int *snak
                         DrawCircle(x + one_block_size / 2, y + one_block_size / 2, one_block_size * 0.38f, GOLD);
                         DrawCircle(x + one_block_size / 2 - 3, y + one_block_size / 2 - 3, one_block_size * 0.10f, RAYWHITE);
                     }
+                }else if(map[r][c] == PORTAL_ENTER || map[r][c] == PORTAL_EXIT){
+                    float pulse = 0.34f + 0.06f * (float)sin(GetTime() * 6.0);
+                    Color outer = (map[r][c] == PORTAL_ENTER) ? SKYBLUE : ORANGE;
+                    Color inner = (map[r][c] == PORTAL_ENTER) ? DARKBLUE : MAROON;
+                    const char *tag = (map[r][c] == PORTAL_ENTER) ? "ENTER" : "EXIT";
+                    DrawCircle(x + one_block_size / 2, y + one_block_size / 2, one_block_size * pulse, outer);
+                    DrawCircle(x + one_block_size / 2, y + one_block_size / 2, one_block_size * 0.22f, inner);
+                    DrawText(tag, x + one_block_size / 2 - 4, y + one_block_size / 2 - 7, 14, RAYWHITE);
                 }
             }
         }
@@ -298,6 +307,8 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
     float golden_timer = 0.0f;
     float special_apple_duration = 4.0f;
 
+    spawn_portals(map, width, height, snake_row, snake_col, *snake_len);
+
     while(!WindowShouldClose()){
         float dt = GetFrameTime();
         float base_interval = 0.26f - (level - 1) * 0.02f;
@@ -412,7 +423,11 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
                         queue_count--;
                     }
 
-                    move_snake(map, width, height, snake_row, snake_col, snake_len, *move, score, &lives, &speed_up, status, &combo, &combo_timer, &poison_timer, &golden_timer);
+                    int pre_move = *move;
+                    move_snake(map, width, height, snake_row, snake_col, snake_len, move, score, &lives, &speed_up, status, &combo, &combo_timer, &poison_timer, &golden_timer);
+                    if(*move != pre_move){
+                        queue_count = 0;
+                    }
 
                     int target_level = (*score / LEVEL_UP_SCORE) + 1;
                     while(level < target_level){
@@ -535,4 +550,44 @@ int spawn_safe_obstacle(int **map, int width, int height, int *snake_row, int *s
         return 1;
     }
     return 0;
+}
+
+void spawn_portals(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len){
+    int ar = -1, ac = -1;
+    int tries = 0;
+
+    while(tries < width * height * 2){
+        tries++;
+        int r = rand() % (height - 2) + 1;
+        int c = rand() % (width - 2) + 1;
+        if(map[r][c] != EMPTY || snake_location(snake_row, snake_col, snake_len, r, c))
+            continue;
+        if(r == snake_row[0] && c > snake_col[0] && c <= snake_col[0] + 2)
+            continue;
+        if(count_block(map, r, c) >= 3)
+            continue;
+        ar = r;
+        ac = c;
+        break;
+    }
+    if(ar == -1) return;
+
+    tries = 0;
+    while(tries < width * height * 2){
+        tries++;
+        int r = rand() % (height - 2) + 1;
+        int c = rand() % (width - 2) + 1;
+        if(map[r][c] != EMPTY || snake_location(snake_row, snake_col, snake_len, r, c))
+            continue;
+        if(r == snake_row[0] && c > snake_col[0] && c <= snake_col[0] + 2)
+            continue;
+        if(count_block(map, r, c) >= 3)
+            continue;
+        if(abs(r - ar) + abs(c - ac) < 3)
+            continue;
+
+        map[ar][ac] = PORTAL_ENTER;
+        map[r][c] = PORTAL_EXIT;
+        return;
+    }
 }

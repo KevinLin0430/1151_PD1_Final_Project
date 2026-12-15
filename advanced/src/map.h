@@ -10,6 +10,8 @@
 #define GOLDEN_APPLE 10
 #define COMBO_TIME 3.0f
 #define LEVEL_UP_SCORE 100
+#define PORTAL_ENTER 11
+#define PORTAL_EXIT 12
 
 void set_map_size(int *width, int *height);
 int **create_map(int width, int height);
@@ -22,5 +24,6 @@ void random_generate_item(int **map, int width, int height, int *snake_row, int 
 int random_generate_item_time(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len, int item_type, int *out_row, int *out_col);
 int play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, int *score, int target_len);
 int spawn_safe_obstacle(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len);
+void spawn_portals(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len);
 
 #endif
