@@ -24,7 +24,59 @@ int snake_location(int *snake_row, int *snake_col, int snake_len, int row, int c
     return 0;
 }
 
-void move_snake(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int move, int *score, int *lives, int *speed_up, char *status, int *combo, float *combo_timer, float *poison_timer, float *golden_timer){
+static int is_safe_exit(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len, int r, int c){
+    if(r <= 0 || r >= height - 1 || c <= 0 || c >= width - 1)
+        return 0;
+    if(map[r][c] == WALL || map[r][c] == OBSTACLE || map[r][c] == PORTAL_ENTER || map[r][c] == PORTAL_EXIT)
+        return 0;
+    if(snake_location(snake_row, snake_col, snake_len, r, c))
+        return 0;
+    return 1;
+}
+
+static void teleport_through_portal(int **map, int width, int height, int *snake_row, int *snake_col,
+                                    int snake_len, int dest_portal, int *move){
+    int dest_r = -1, dest_c = -1;
+    for(int r = 1; r < height - 1; r++){
+        for(int c = 1; c < width - 1; c++){
+            if(map[r][c] == dest_portal){
+                dest_r = r;
+                dest_c = c;
+                break;
+            }
+        }
+        if(dest_r != -1) break;
+    }
+    if(dest_r == -1) return;
+
+    /* Try current direction first, then fallback to other open directions */
+    int dirs[4] = {*move, MOVE_UP, MOVE_DOWN, MOVE_LEFT};
+    if(*move == MOVE_LEFT) dirs[3] = MOVE_RIGHT;
+    else if(*move == MOVE_UP) dirs[1] = MOVE_RIGHT;
+    else if(*move == MOVE_DOWN) dirs[2] = MOVE_RIGHT;
+
+    int dr[6] = {0, 0, -1, 1, 0, 0};
+    int dc[6] = {0, 0, 0, 0, 1, -1};
+
+    for(int i = 0; i < 4; i++){
+        int d = dirs[i];
+        int nr = dest_r + dr[d];
+        int nc = dest_c + dc[d];
+        if(is_safe_exit(map, width, height, snake_row, snake_col, snake_len, nr, nc)){
+            snake_row[0] = nr;
+            snake_col[0] = nc;
+            *move = d;
+            return;
+        }
+    }
+
+    /* Fallback if surrounded: step in original direction */
+    snake_row[0] = dest_r + dr[*move];
+    snake_col[0] = dest_c + dc[*move];
+}
+
+void move_snake(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, 
+                int *score, int *lives, int *speed_up, char *status, int *combo, float *combo_timer, float *poison_timer, float *golden_timer){
     int tail_row = snake_row[*snake_len - 1];
     int tail_col = snake_col[*snake_len - 1];
 
@@ -33,7 +85,7 @@ void move_snake(int **map, int width, int height, int *snake_row, int *snake_col
         snake_col[i] = snake_col[i - 1];
     }
 
-    switch(move){
+    switch(*move){
         case MOVE_UP:
             snake_row[0]--;
             break;
@@ -50,6 +102,13 @@ void move_snake(int **map, int width, int height, int *snake_row, int *snake_col
 
     int cell = map[snake_row[0]][snake_col[0]];
 
+    if(cell == PORTAL_ENTER || cell == PORTAL_EXIT){
+        int dest = (cell == PORTAL_ENTER) ? PORTAL_EXIT : PORTAL_ENTER;
+        teleport_through_portal(map, width, height, snake_row, snake_col, *snake_len, dest, move);
+        strcpy(status, "Warped through Portal!");
+        cell = map[snake_row[0]][snake_col[0]];
+    }
+    
     if(cell == FOOD){
         snake_row[*snake_len] = tail_row;
         snake_col[*snake_len] = tail_col;
