@@ -76,7 +76,7 @@ static void teleport_through_portal(int **map, int width, int height, int *snake
 }
 
 void move_snake(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, 
-                int *score, int *lives, int *speed_up, char *status, int *combo, float *combo_timer, float *poison_timer, float *golden_timer){
+                int *score, int *lives, float *speed_up, char *status, int *combo, float *combo_timer, float *poison_timer, float *golden_timer){
     int tail_row = snake_row[*snake_len - 1];
     int tail_col = snake_col[*snake_len - 1];
 
@@ -132,6 +132,9 @@ void move_snake(int **map, int width, int height, int *snake_row, int *snake_col
         *golden_timer = 0.0f;
         int mult = (*combo > 0) ? *combo : 1;
         (*score) += 50 * mult;
+        if(*combo == 0){
+            *combo = 1;
+        }
         *combo_timer = COMBO_TIME;
         strcpy(status, "Golden Apple! (Mega Bonus!)");
     }else if(cell == POISON_APPLE){
@@ -143,7 +146,7 @@ void move_snake(int **map, int width, int height, int *snake_row, int *snake_col
         if(*snake_len > 1){
             (*snake_len)--;
         }
-        strcpy(status, "Poison Apple! (-15 pts & Combo lost)");
+        strcpy(status, "Poison Apple! (-15 pts, No Combo)");
     }else if(cell == BOOSTER){
         map[snake_row[0]][snake_col[0]] = EMPTY;
         (*score) += 20;

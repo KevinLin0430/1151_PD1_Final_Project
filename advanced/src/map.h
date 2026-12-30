@@ -12,6 +12,12 @@
 #define LEVEL_UP_SCORE 100
 #define PORTAL_ENTER 11
 #define PORTAL_EXIT 12
+#define SPEED_BOOST_TIME 5.0f
+#define SCREEN_TITLE 13
+#define SCREEN_SETTINGS 14
+#define SCREEN_SKINS 15
+#define SCREEN_HOWTO 16
+#define SCREEN_PLAYING 17
 
 void set_map_size(int *width, int *height);
 int **create_map(int width, int height);

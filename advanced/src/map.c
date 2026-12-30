@@ -54,26 +54,125 @@ void record_map(int **map, int width, int height){
     }
 }
 
+static int draw_button(Rectangle rect, const char *text, int font_size, Color base_col, Color hover_col){
+    Vector2 mouse = GetMousePosition();
+    int hovered = CheckCollisionPointRec(mouse, rect);
+    DrawRectangleRounded(rect, 0.25f, 8, hovered ? hover_col : base_col);
+    DrawRectangleLinesEx(rect, 2.0f, hovered ? RAYWHITE : (Color){120, 140, 165, 255});
+
+    int text_w = MeasureText(text, font_size);
+    DrawText(text,
+             (int)(rect.x + (rect.width - text_w) / 2),
+             (int)(rect.y + (rect.height - font_size) / 2),
+             font_size, RAYWHITE);
+
+    return hovered && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+}
+
+static void get_skin_colors(int skin_id, Color *body_color, Color *head_color){
+    if(skin_id == 1){
+        *body_color = (Color){40, 150, 235, 255};
+        *head_color = (Color){120, 230, 255, 255};
+    }else if(skin_id == 2){
+        *body_color = ORANGE;
+        *head_color = GOLD;
+    }else{
+        *body_color = GREEN;
+        *head_color = LIME;
+    }
+}
+
+static void draw_snake_accessory(int head_x, int head_y, int one_block_size, int display_dir, int hat_id){
+    float s = (float)one_block_size;
+
+    if(hat_id == 1){
+        /* Crown on top of head */
+        DrawRectangle((int)(head_x + s * 0.2f), (int)(head_y - s * 0.08f),
+                      (int)(s * 0.6f), (int)(s * 0.18f), GOLD);
+        DrawTriangle((Vector2){head_x + s * 0.28f, head_y - s * 0.30f},
+                     (Vector2){head_x + s * 0.20f, head_y - s * 0.06f},
+                     (Vector2){head_x + s * 0.38f, head_y - s * 0.06f}, YELLOW);
+        DrawTriangle((Vector2){head_x + s * 0.50f, head_y - s * 0.36f},
+                     (Vector2){head_x + s * 0.36f, head_y - s * 0.06f},
+                     (Vector2){head_x + s * 0.64f, head_y - s * 0.06f}, GOLD);
+        DrawTriangle((Vector2){head_x + s * 0.72f, head_y - s * 0.30f},
+                     (Vector2){head_x + s * 0.62f, head_y - s * 0.06f},
+                     (Vector2){head_x + s * 0.80f, head_y - s * 0.06f}, YELLOW);
+    }else if(hat_id == 2){
+        /* Sunglasses aligned with facing direction */
+        if(display_dir == MOVE_UP || display_dir == MOVE_DOWN){
+            int gy = (display_dir == MOVE_UP) ? (int)(head_y + s * 0.19f) : (int)(head_y + s * 0.63f);
+            DrawRectangle((int)(head_x + s * 0.14f), gy, (int)(s * 0.30f), (int)(s * 0.18f), BLACK);
+            DrawRectangle((int)(head_x + s * 0.56f), gy, (int)(s * 0.30f), (int)(s * 0.18f), BLACK);
+            DrawRectangle((int)(head_x + s * 0.44f), gy + (int)(s * 0.06f), (int)(s * 0.12f), (int)(s * 0.05f), DARKGRAY);
+            DrawRectangle((int)(head_x + s * 0.18f), gy + 2, (int)(s * 0.08f), (int)(s * 0.04f), RAYWHITE);
+            DrawRectangle((int)(head_x + s * 0.60f), gy + 2, (int)(s * 0.08f), (int)(s * 0.04f), RAYWHITE);
+        }else{
+            int gx = (display_dir == MOVE_LEFT) ? (int)(head_x + s * 0.19f) : (int)(head_x + s * 0.63f);
+            DrawRectangle(gx, (int)(head_y + s * 0.14f), (int)(s * 0.18f), (int)(s * 0.30f), BLACK);
+            DrawRectangle(gx, (int)(head_y + s * 0.56f), (int)(s * 0.18f), (int)(s * 0.30f), BLACK);
+            DrawRectangle(gx + (int)(s * 0.06f), (int)(head_y + s * 0.44f), (int)(s * 0.05f), (int)(s * 0.12f), DARKGRAY);
+            DrawRectangle(gx + 2, (int)(head_y + s * 0.18f), (int)(s * 0.04f), (int)(s * 0.08f), RAYWHITE);
+            DrawRectangle(gx + 2, (int)(head_y + s * 0.60f), (int)(s * 0.04f), (int)(s * 0.08f), RAYWHITE);
+        }
+    }else if(hat_id == 3){
+        /* Bow tie near bottom edge */
+        float bx = head_x + s * 0.50f;
+        float by = head_y + s * 0.90f;
+        DrawTriangle((Vector2){bx, by},
+                     (Vector2){bx - s * 0.24f, by - s * 0.12f},
+                     (Vector2){bx - s * 0.24f, by + s * 0.12f}, RED);
+        DrawTriangle((Vector2){bx, by},
+                     (Vector2){bx + s * 0.24f, by + s * 0.12f},
+                     (Vector2){bx + s * 0.24f, by - s * 0.12f}, RED);
+        DrawCircle((int)bx, (int)by, s * 0.07f, MAROON);
+    }
+}
+
 static void draw_map(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len,
-                            int display_dir, int score, int target_len, int lives, int speed_up,
+                            int display_dir, int score, int target_len, int lives, float speed_up,
                             const char *status, int one_block_size, int offset_x, int head_display,
-                            int combo, float combo_timer, float poison_timer, float golden_timer, int level, float level_up_timer){
+                            int combo, float combo_timer, float poison_timer, float golden_timer, 
+                            int level, float level_up_timer, int skin_id, int hat_id, int win_w){
     Color lv_color = (level_up_timer > 0.0f) ? GOLD : SKYBLUE;
     DrawText(TextFormat("LV %d", level), 16, 10, 18, lv_color);
-    DrawText(TextFormat("Score: %d  |  Length: %d/%d  |  Lives: %d  |  Speed: %s",
-                        score, snake_len, target_len, lives, (speed_up > 1) ? "FAST" : "NORMAL"), 16, 12, 18, RAYWHITE);
-    DrawText(TextFormat("Booster: %s", status), 16, 36, 16, (speed_up > 1) ? SKYBLUE : LIGHTGRAY);
+    const char *hud_text = TextFormat("| Score: %d | Len: %d/%d | Lives:", score, snake_len, target_len);
+    DrawText(hud_text, 74, 12, 15, RAYWHITE);
 
+    int dot_start_x = 74 + MeasureText(hud_text, 15) + 12;
+    int max_dots = (lives > 6) ? 6 : lives;
+    for(int i = 0; i < max_dots; i++){
+        DrawCircle(dot_start_x + i * 16, 19, 5.5f, RED);
+    }
+    if(lives > 6){
+        DrawText(TextFormat("+%d", lives - 6), dot_start_x + max_dots * 16, 12, 14, RED);
+    }
+
+    DrawText(TextFormat("Status: %s", status), 16, 38, 14, (speed_up > 0.0f) ? SKYBLUE : LIGHTGRAY);
+
+    int bar_x = win_w - 150;
     if(combo > 0 && combo_timer > 0.0f){
         Color combo_col = (combo >= 3) ? GOLD : ORANGE;
-        DrawText(TextFormat("COMBO x%d", combo), 395, 10, 18, combo_col);
-        DrawRectangleLines(395, 34, 125, 14, combo_col);
+        DrawText(TextFormat("COMBO x%d", combo), bar_x, 8, 16, combo_col);
+        DrawRectangleLines(bar_x, 28, 125, 12, combo_col);
         int bar_w = (int)(121.0f * (combo_timer / COMBO_TIME));
         if(bar_w < 0) bar_w = 0;
-        DrawRectangle(397, 36, bar_w, 10, combo_col);
+        if(bar_w > 121) bar_w = 121;
+        DrawRectangle(bar_x + 2, 30, bar_w, 8, combo_col);
     }else{
-        DrawText("COMBO x1", 395, 10, 18, GRAY);
-        DrawRectangleLines(395, 34, 125, 14, DARKGRAY);
+        DrawText("COMBO x1", bar_x, 8, 16, GRAY);
+        DrawRectangleLines(bar_x, 28, 125, 12, DARKGRAY);
+    }
+
+    if(speed_up > 0.0f){
+        float ratio = speed_up / SPEED_BOOST_TIME;
+        if(ratio > 1.0f) ratio = 1.0f;
+        DrawText(TextFormat("SPEED %.1fs", speed_up), bar_x, 45, 12, SKYBLUE);
+        DrawRectangleLines(bar_x, 59, 125, 10, SKYBLUE);
+        DrawRectangle(bar_x + 2, 61, (int)(121.0f * ratio), 6, SKYBLUE);
+    }else{
+        DrawText("SPEED NORMAL", bar_x, 45, 12, GRAY);
+        DrawRectangleLines(bar_x, 59, 125, 10, DARKGRAY);
     }
 
     for(int r = 0; r < height; r++){
@@ -94,11 +193,14 @@ static void draw_map(int **map, int width, int height, int *snake_row, int *snak
                     DrawCircle(x + one_block_size / 2, y + one_block_size / 2, one_block_size * 0.35f, RED);
                 }else if(map[r][c] == BOOSTER){
                     DrawRectangle(x + 4, y + 4, one_block_size - 8, one_block_size - 8, GOLD);
-                    DrawText("?", x + one_block_size / 2 - 4, y + one_block_size / 2 - 8, 16, BLACK);
+                    int q_size = (one_block_size >= 32) ? 16 : 12;
+                    int q_w = MeasureText("?", q_size);
+                    DrawText("?", x + (one_block_size - q_w) / 2, y + (one_block_size - q_size) / 2, q_size, BLACK);
                 }else if(map[r][c] == POISON_APPLE){
                     if(poison_timer > 2.5f || ((int)(poison_timer * 8.0f) % 2 == 0)){
                         DrawCircle(x + one_block_size / 2, y + one_block_size / 2, one_block_size * 0.35f, PURPLE);
-                        DrawText("!", x + one_block_size / 2 - 2, y + one_block_size / 2 - 7, 14, WHITE);
+                        int ex_w = MeasureText("!", 14);
+                        DrawText("!", x + (one_block_size - ex_w) / 2, y + (one_block_size - 14) / 2, 14, WHITE);
                     }
                 }else if(map[r][c] == GOLDEN_APPLE){
                     if(golden_timer > 2.5f || ((int)(golden_timer * 8.0f) % 2 == 0)){
@@ -109,17 +211,23 @@ static void draw_map(int **map, int width, int height, int *snake_row, int *snak
                     float pulse = 0.34f + 0.06f * (float)sin(GetTime() * 6.0);
                     Color outer = (map[r][c] == PORTAL_ENTER) ? SKYBLUE : ORANGE;
                     Color inner = (map[r][c] == PORTAL_ENTER) ? DARKBLUE : MAROON;
-                    const char *tag = (map[r][c] == PORTAL_ENTER) ? "ENTER" : "EXIT";
+                    const char *tag = (map[r][c] == PORTAL_ENTER) ? "A" : "B";
+                    int tag_size = (one_block_size >= 32) ? 14 : 11;
+                    int text_w = MeasureText(tag, tag_size);
                     DrawCircle(x + one_block_size / 2, y + one_block_size / 2, one_block_size * pulse, outer);
                     DrawCircle(x + one_block_size / 2, y + one_block_size / 2, one_block_size * 0.22f, inner);
-                    DrawText(tag, x + one_block_size / 2 - 4, y + one_block_size / 2 - 7, 14, RAYWHITE);
+                    DrawText(tag, x + (one_block_size - text_w) / 2, y + (one_block_size - tag_size) / 2, tag_size, RAYWHITE);
                 }
             }
         }
     }
 
-    Color body_color = (speed_up > 1) ? SKYBLUE : GREEN;
-    Color head_color = (speed_up > 1) ? YELLOW : LIME;
+    Color body_color, head_color;
+    get_skin_colors(skin_id, &body_color, &head_color);
+    if(speed_up > 0.0f){
+        body_color = SKYBLUE;
+        head_color = YELLOW;
+    }
 
     for(int i = snake_len - 1; i >= 1; i--){
         int x = offset_x + snake_col[i] * one_block_size;
@@ -151,8 +259,9 @@ static void draw_map(int **map, int width, int height, int *snake_row, int *snak
 
     DrawCircle((int)e1_x, (int)e1_y, eye_r, BLACK);
     DrawCircle((int)e2_x, (int)e2_y, eye_r, BLACK);
-}
 
+    draw_snake_accessory(head_x, head_y, one_block_size, display_dir, hat_id);
+}
 
 void free_map(int **map, int height){
     for(int r = 0; r < height; r++){
@@ -275,23 +384,15 @@ int random_generate_item_time(int **map, int width, int height, int *snake_row, 
 }
 
 int play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, int *score, int target_len){
-    int one_block_size = 36;
-    if(width > 18 || height > 14){
-        one_block_size = 26;
-    }
-    int hud_height = 64;
-    int board_w = width * one_block_size;
-    int win_w = (board_w < 540) ? 540 : board_w;
-    int win_h = hud_height + height * one_block_size;
-    int offset_x = (win_w - board_w) / 2;
-
-    InitWindow(win_w, win_h, "Snake Game - PD1 Final Project");
+    
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+    InitWindow(960, 680, "Snake Game - PD1 Final Project");
     SetTargetFPS(60);
 
     int lives = 1;
     int level = 1;
     float level_up_timer = 0.0f;
-    int speed_up = 1;
+    float speed_up = 0.0f;
     char status[64] = "None";
     int dir_queue[2];
     int queue_count = 0;
@@ -307,192 +408,454 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
     float golden_timer = 0.0f;
     float special_apple_duration = 4.0f;
 
+    int screen_mode = SCREEN_TITLE;
+    float volume = 0.8f;
+    int muted = 0;
+    int skin_id = 0;
+    int hat_id = 0;
+    const char *skin_names[3] = {"Classic Green", "Cyber Blue", "Flame Orange"};
+    const char *hat_names[4] = {"None", "Crown", "Sunglasses", "Bow Tie"};
+
+    char effect_text[32] = "";
+    float effect_x = 0.0f, effect_y = 0.0f, effect_timer = 0.0f;
+    Color effect_color = GOLD;
+    float flash_timer = 0.0f;
+    Color flash_color = GOLD;
+    float shake_timer = 0.0f;
+    float ring_x = 0.0f, ring_y = 0.0f, ring_timer = 0.0f;
+    Color ring_color = SKYBLUE;
+
     spawn_portals(map, width, height, snake_row, snake_col, *snake_len);
 
     while(!WindowShouldClose()){
         float dt = GetFrameTime();
+        if(IsKeyPressed(KEY_F11))ToggleFullscreen();
+
+        int cur_w = GetScreenWidth();
+        int cur_h = GetScreenHeight();
+        int hud_height = 82;
+        int bottom_hint_h = 38;
+        int pad_x = 28;
+
+        int max_cell_w = (cur_w - pad_x * 2) / width;
+        int max_cell_h = (cur_h - hud_height - bottom_hint_h - 12) / height;
+        int one_block_size = (max_cell_w < max_cell_h) ? max_cell_w : max_cell_h;
+        if(one_block_size < 16) one_block_size = 16;
+
+        int board_w = width * one_block_size;
+        int board_h = height * one_block_size;
+        int offset_x = (cur_w - board_w) / 2;
+        int offset_y = hud_height + ((cur_h - hud_height - bottom_hint_h) - board_h) / 2;
+
         float base_interval = 0.26f - (level - 1) * 0.02f;
         if(base_interval < 0.12f){
             base_interval = 0.12f;
         }
-        float step_interval = (speed_up > 1) ? (base_interval * 0.55f) : base_interval;
+        float step_interval = (speed_up > 0.0f) ? (base_interval * 0.55f) : base_interval;
+        if(step_interval < 0.075f){
+            step_interval = 0.075f;
+        }
 
-        if(game_state == 0){
-            char key = 0;
-            if(IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP))
-                key = 'w';
-            else if(IsKeyPressed(KEY_S) || IsKeyPressed(KEY_DOWN))
-                key = 's';
-            else if(IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT))
-                key = 'a';
-            else if(IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT))
-                key = 'd';
+        if(screen_mode == SCREEN_PLAYING){
+            /* Visual FX timers tick even during respawn pause */
+            if(effect_timer > 0.0f){
+                effect_timer -= dt;
+                effect_y -= 45.0f * dt;
+                if(effect_timer < 0.0f) effect_timer = 0.0f;
+            }
+            if(flash_timer > 0.0f){
+                flash_timer -= dt;
+                if(flash_timer < 0.0f) flash_timer = 0.0f;
+            }
+            if(shake_timer > 0.0f){
+                shake_timer -= dt;
+                if(shake_timer < 0.0f) shake_timer = 0.0f;
+            }
+            if(ring_timer > 0.0f){
+                ring_timer -= dt;
+                if(ring_timer < 0.0f) ring_timer = 0.0f;
+            }
 
-            if(key != 0){
-                if(!is_started){
-                    if(key == 'w' || key == 's' || key == 'd' || (key == 'a' && *snake_len == 1)){
-                        is_started = 1;
-                        int temp_move = *move;
-                        change_direction(&temp_move, key, *snake_len);
-                        if(temp_move != *move){
-                            dir_queue[0] = temp_move;
-                            queue_count = 1;
-                        }
-                        move_timer = step_interval;
-                    }
-                }else if(queue_count < 2){
-                    int base_dir = (queue_count == 0) ? *move : dir_queue[queue_count - 1];
-                    int temp_move = base_dir;
-                    change_direction(&temp_move, key, *snake_len);
+            if(game_state == 0){
+                char key = 0;
+                if(IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP))
+                    key = 'w';
+                else if(IsKeyPressed(KEY_S) || IsKeyPressed(KEY_DOWN))
+                    key = 's';
+                else if(IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT))
+                    key = 'a';
+                else if(IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT))
+                    key = 'd';
 
-                    if(temp_move != base_dir){
-                        dir_queue[queue_count] = temp_move;
-                        queue_count++;
-
-                        if(queue_count == 1 && move_timer >= step_interval * 0.5f){
+                if(key != 0){
+                    if(!is_started){
+                        if(key == 'w' || key == 's' || key == 'd' || (key == 'a' && *snake_len == 1)){
+                            is_started = 1;
+                            int temp_move = *move;
+                            change_direction(&temp_move, key, *snake_len);
+                            if(temp_move != *move){
+                                dir_queue[0] = temp_move;
+                                queue_count = 1;
+                            }
                             move_timer = step_interval;
                         }
-                    }
-                }
-            }
+                    }else if(queue_count < 2){
+                        int base_dir = (queue_count == 0) ? *move : dir_queue[queue_count - 1];
+                        int temp_move = base_dir;
+                        change_direction(&temp_move, key, *snake_len);
 
-            if(is_started){
-                if(level_up_timer > 0.0f){
-                    level_up_timer -= dt;
-                    if(level_up_timer < 0.0f) level_up_timer = 0.0f;
-                }
-                if(combo_timer > 0.0f){
-                    combo_timer -= dt;
-                    if(combo_timer <= 0.0f){
-                        combo_timer = 0.0f;
-                        combo = 0;
-                    }
-                }
-                if(poison_timer > 0.0f){
-                    poison_timer -= dt;
-                    if(poison_timer <= 0.0f){
-                        poison_timer = 0.0f;
-                        if(poison_row >= 0 && map[poison_row][poison_col] == POISON_APPLE){
-                            map[poison_row][poison_col] = EMPTY;
-                        }
-                    }
-                }
-                if(golden_timer > 0.0f){
-                    golden_timer -= dt;
-                    if(golden_timer <= 0.0f){
-                        golden_timer = 0.0f;
-                        if(golden_row >= 0 && map[golden_row][golden_col] == GOLDEN_APPLE){
-                            map[golden_row][golden_col] = EMPTY;
-                        }
-                    }
-                }
-                if(poison_timer <= 0.0f && golden_timer <= 0.0f){
-                    special_apple_duration -= dt;
-                    if(special_apple_duration <= 0.0f){
-                        int spawn_golden = rand() % 2;
-                        int spawned = 0;
+                        if(temp_move != base_dir){
+                            dir_queue[queue_count] = temp_move;
+                            queue_count++;
 
-                        if(spawn_golden){
-                            if(random_generate_item_time(map, width, height, snake_row, snake_col, *snake_len, GOLDEN_APPLE, &golden_row, &golden_col)){
-                                golden_timer = 8.0f;
-                                strcpy(status, "Golden Apple appeared! (Hurry!)");
-                                spawned = 1;
-                            }
-                        }else{
-                            if(random_generate_item_time(map, width, height, snake_row, snake_col, *snake_len, POISON_APPLE, &poison_row, &poison_col)){
-                                poison_timer = 8.0f;
-                                spawned = 1;
+                            if(queue_count == 1 && move_timer >= step_interval * 0.5f){
+                                move_timer = step_interval;
                             }
                         }
-
-                        special_apple_duration = spawned ? 4.5f : 2.0f;
                     }
                 }
-                
-                
-                move_timer += dt;
 
-                if(move_timer >= step_interval){
-                    move_timer = 0.0f;
-                    if(speed_up > 1){
-                        speed_up--;
+                if(is_started){
+                    if(speed_up > 0.0f){
+                        speed_up -= dt;
+                        if(speed_up < 0.0f) speed_up = 0.0f;
                     }
-                    if(queue_count > 0){
-                        *move = dir_queue[0];
-                        dir_queue[0] = dir_queue[1];
-                        queue_count--;
+                    if(level_up_timer > 0.0f){
+                        level_up_timer -= dt;
+                        if(level_up_timer < 0.0f) level_up_timer = 0.0f;
                     }
-
-                    int pre_move = *move;
-                    move_snake(map, width, height, snake_row, snake_col, snake_len, move, score, &lives, &speed_up, status, &combo, &combo_timer, &poison_timer, &golden_timer);
-                    if(*move != pre_move){
-                        queue_count = 0;
-                    }
-
-                    int target_level = (*score / LEVEL_UP_SCORE) + 1;
-                    while(level < target_level){
-                        level++;
-                        level_up_timer = 2.0f;
-                        int added = spawn_safe_obstacle(map, width, height, snake_row, snake_col, *snake_len);
-                        if(added){
-                            sprintf(status, "LEVEL UP! (LV %d - Speed UP & +1 Obstacle)", level);
-                        }else{
-                            sprintf(status, "LEVEL UP! (LV %d - Speed UP!)", level);
+                    if(combo_timer > 0.0f){
+                        combo_timer -= dt;
+                        if(combo_timer <= 0.0f){
+                            combo_timer = 0.0f;
+                            combo = 0;
                         }
                     }
+                    if(poison_timer > 0.0f){
+                        poison_timer -= dt;
+                        if(poison_timer <= 0.0f){
+                            poison_timer = 0.0f;
+                            if(poison_row >= 0 && map[poison_row][poison_col] == POISON_APPLE){
+                                map[poison_row][poison_col] = EMPTY;
+                            }
+                        }
+                    }
+                    if(golden_timer > 0.0f){
+                        golden_timer -= dt;
+                        if(golden_timer <= 0.0f){
+                            golden_timer = 0.0f;
+                            if(golden_row >= 0 && map[golden_row][golden_col] == GOLDEN_APPLE){
+                                map[golden_row][golden_col] = EMPTY;
+                            }
+                        }
+                    }
+                    if(poison_timer <= 0.0f && golden_timer <= 0.0f){
+                        special_apple_duration -= dt;
+                        if(special_apple_duration <= 0.0f){
+                            int spawn_golden = rand() % 2;
+                            int spawned = 0;
 
-                    if(check_collision(map, snake_row, snake_col, *snake_len)){
-                        if(lives > 1){
-                            lives--;
-                            strcpy(status, "Extra Life used! Restart at center.");
-                            record_snake(snake_row, snake_col, snake_len, move, width, height);
-                            queue_count = 0;
-                            is_started = 0;
-                            move_timer = 0.0f;
-                            for(int i = 0; i < *snake_len; i++){
-                                if(map[snake_row[i]][snake_col[i]] == OBSTACLE){
-                                    map[snake_row[i]][snake_col[i]] = EMPTY;
+                            if(spawn_golden){
+                                if(random_generate_item_time(map, width, height, snake_row, snake_col, *snake_len, GOLDEN_APPLE, &golden_row, &golden_col)){
+                                    golden_timer = 8.0f;
+                                    strcpy(status, "Golden Apple appeared!");
+                                    spawned = 1;
+                                }
+                            }else{
+                                if(random_generate_item_time(map, width, height, snake_row, snake_col, *snake_len, POISON_APPLE, &poison_row, &poison_col)){
+                                    poison_timer = 8.0f;
+                                    spawned = 1;
                                 }
                             }
-                        }else{
-                            game_state = 1;
+
+                            special_apple_duration = spawned ? 4.5f : 2.0f;
                         }
-                    }else if(*snake_len >= target_len){
-                        game_state = 2;
+                    }
+
+                    move_timer += dt;
+
+                    if(move_timer >= step_interval){
+                        move_timer = 0.0f;
+                        if(queue_count > 0){
+                            *move = dir_queue[0];
+                            dir_queue[0] = dir_queue[1];
+                            queue_count--;
+                        }
+
+                        /* Snapshot before move to detect special events for visual FX */
+                        int prev_r = snake_row[0], prev_c = snake_col[0];
+                        int prev_score = *score, prev_lives = lives, prev_len = *snake_len;
+                        float prev_speed = speed_up, prev_poison = poison_timer, prev_golden = golden_timer;
+
+                        int pre_move = *move;
+                        move_snake(map, width, height, snake_row, snake_col, snake_len, move,
+                                   score, &lives, &speed_up, status,
+                                   &combo, &combo_timer, &poison_timer, &golden_timer);
+                        if(*move != pre_move){
+                            queue_count = 0;
+                        }
+
+                        float head_cx = (float)(offset_x + snake_col[0] * one_block_size + one_block_size / 2);
+                        float head_cy = (float)(offset_y + snake_row[0] * one_block_size + one_block_size / 2);
+
+                        if(abs(snake_row[0] - prev_r) + abs(snake_col[0] - prev_c) > 1){
+                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.45f; ring_color = SKYBLUE;
+                            strcpy(effect_text, "WARP!");
+                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 0.8f; effect_color = SKYBLUE;
+                        }
+
+                        if(speed_up > prev_speed){
+                            strcpy(effect_text, "SPEED UP!");
+                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.0f; effect_color = SKYBLUE;
+                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.45f; ring_color = SKYBLUE;
+                            flash_timer = 0.25f; flash_color = SKYBLUE;
+                        }else if(lives > prev_lives){
+                            strcpy(effect_text, "+1 LIFE!");
+                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.0f; effect_color = LIME;
+                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.45f; ring_color = LIME;
+                            flash_timer = 0.28f; flash_color = GOLD;
+                        }else if(*snake_len < prev_len || (*score - prev_score == 20 && *snake_len == prev_len)){
+                            strcpy(effect_text, "SHRINK!");
+                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.0f; effect_color = ORANGE;
+                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.45f; ring_color = ORANGE;
+                        }else if(prev_golden > 0.0f && golden_timer == 0.0f){
+                            snprintf(effect_text, sizeof(effect_text), "+%d!", *score - prev_score);
+                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.1f; effect_color = GOLD;
+                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.5f; ring_color = GOLD;
+                            flash_timer = 0.28f; flash_color = GOLD;
+                        }else if(prev_poison > 0.0f && poison_timer == 0.0f){
+                            strcpy(effect_text, "-15!");
+                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.0f; effect_color = PURPLE;
+                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.45f; ring_color = PURPLE;
+                            flash_timer = 0.25f; flash_color = RED;
+                            shake_timer = 0.22f;
+                        }
+
+                        int target_level = (*score / LEVEL_UP_SCORE) + 1;
+                        while(level < target_level){
+                            level++;
+                            level_up_timer = 2.0f;
+                            int added = spawn_safe_obstacle(map, width, height, snake_row, snake_col, *snake_len);
+                            if(added){
+                                snprintf(status, sizeof(status), "LV %d! Speed UP & +1 Wall", level);
+                            }else{
+                                snprintf(status, sizeof(status), "LV %d! Speed UP!", level);
+                            }
+                            flash_timer = 0.25f; flash_color = GOLD;
+                        }
+
+                        if(check_collision(map, snake_row, snake_col, *snake_len)){
+                            if(lives > 1){
+                                lives--;
+                                strcpy(status, "Extra Life used! Restart.");
+                                record_snake(snake_row, snake_col, snake_len, move, width, height);
+                                queue_count = 0;
+                                is_started = 0;
+                                move_timer = 0.0f;
+                                flash_timer = 0.30f; flash_color = GOLD;
+                                shake_timer = 0.22f;
+                                for(int i = 0; i < *snake_len; i++){
+                                    if(map[snake_row[i]][snake_col[i]] == OBSTACLE){
+                                        map[snake_row[i]][snake_col[i]] = EMPTY;
+                                    }
+                                }
+                            }else{
+                                game_state = 1;
+                            }
+                        }else if(*snake_len >= target_len){
+                            game_state = 2;
+                        }
                     }
                 }
-            }
-        }else{
-            if(IsKeyPressed(KEY_R)){
-                replay = 1;
-                break;
+            }else{
+                if(IsKeyPressed(KEY_R)){
+                    replay = 1;
+                    break;
+                }
             }
         }
 
         int display_dir = (queue_count > 0) ? dir_queue[0] : *move;
+        int cx = cur_w / 2;
+        int cy = cur_h / 2;
 
         BeginDrawing();
         ClearBackground((Color){22, 26, 34, 255});
 
-        draw_map(map, width, height, snake_row, snake_col, *snake_len,
-                display_dir, *score, target_len, lives, speed_up, status,
-                one_block_size, offset_x, hud_height,
-                combo, combo_timer, poison_timer, golden_timer, level, level_up_timer);
+        if(screen_mode == SCREEN_TITLE){
+            const char *title = "SNAKE GAME";
+            DrawText(title, cx - MeasureText(title, 54) / 2, cy - 175, 54, LIME);
+            const char *sub = "PD1 Final Project - Advanced Edition";
+            DrawText(sub, cx - MeasureText(sub, 18) / 2, cy - 110, 18, LIGHTGRAY);
 
-        if(game_state != 0){
-            DrawRectangle(0, win_h / 2 - 55, win_w, 110, (Color){0, 0, 0, 200});
-            if(game_state == 1){
-                DrawText("GAME OVER!", win_w / 2 - 90, win_h / 2 - 38, 28, RED);
-            }else{
-                DrawText("YOU WIN!", win_w / 2 - 70, win_h / 2 - 38, 28, GOLD);
+            if(draw_button((Rectangle){(float)(cx - 120), (float)(cy - 55), 240, 50}, "START", 22, (Color){38, 130, 72, 255}, (Color){52, 168, 92, 255})){
+                screen_mode = SCREEN_PLAYING;
             }
-            DrawText("Press [R] to Play Again  |  [ESC] to Quit", win_w / 2 - 175, win_h / 2 + 8, 18, RAYWHITE);
-        }else if(!IsWindowFocused()){
-            DrawRectangle(0, win_h / 2 - 25, win_w, 50, (Color){0, 0, 0, 180});
-            DrawText("Click inside this window to control!", win_w / 2 - 165, win_h / 2 - 10, 18, YELLOW);
-        }else if(!is_started){
-            DrawRectangle(0, win_h / 2 - 25, win_w, 50, (Color){0, 0, 0, 160});
-            DrawText("Press W / A / S / D to Start!", win_w / 2 - 145, win_h / 2 - 10, 20, GREEN);
+            if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 10), 240, 50}, "SETTINGS", 20, (Color){45, 70, 100, 255}, (Color){65, 98, 138, 255})){
+                screen_mode = SCREEN_SETTINGS;
+            }
+            if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 75), 240, 50}, "SKINS", 20, (Color){45, 70, 100, 255}, (Color){65, 98, 138, 255})){
+                screen_mode = SCREEN_SKINS;
+            }
+            if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 140), 240, 50}, "HOW TO PLAY", 20, (Color){45, 70, 100, 255}, (Color){65, 98, 138, 255})){
+                screen_mode = SCREEN_HOWTO;
+            }
+        }else if(screen_mode == SCREEN_SETTINGS){
+            const char *h = "SETTINGS";
+            DrawText(h, cx - MeasureText(h, 38) / 2, cy - 165, 38, SKYBLUE);
+
+            const char *vol_lbl = TextFormat("VOLUME: %d%%", muted ? 0 : (int)(volume * 100.0f + 0.5f));
+            DrawText(vol_lbl, cx - MeasureText(vol_lbl, 20) / 2, cy - 88, 20, RAYWHITE);
+
+            if(draw_button((Rectangle){(float)(cx - 135), (float)(cy - 52), 48, 42}, "-", 24, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                volume -= 0.1f;
+                if(volume < 0.0f) volume = 0.0f;
+                muted = 0;
+                if(IsAudioDeviceReady()) SetMasterVolume(volume);
+            }
+            DrawRectangle(cx - 75, cy - 38, 150, 14, DARKGRAY);
+            DrawRectangle(cx - 75, cy - 38, (int)(150.0f * (muted ? 0.0f : volume)), 14, SKYBLUE);
+            DrawRectangleLines(cx - 75, cy - 38, 150, 14, RAYWHITE);
+            if(draw_button((Rectangle){(float)(cx + 87), (float)(cy - 52), 48, 42}, "+", 24, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                volume += 0.1f;
+                if(volume > 1.0f) volume = 1.0f;
+                muted = 0;
+                if(IsAudioDeviceReady()) SetMasterVolume(volume);
+            }
+
+            if(draw_button((Rectangle){(float)(cx - 135), (float)(cy + 12), 270, 48}, muted ? "AUDIO: MUTED" : "AUDIO: ON", 19,
+                           muted ? (Color){135, 50, 50, 255} : (Color){45, 70, 100, 255},
+                           muted ? (Color){170, 68, 68, 255} : (Color){65, 98, 138, 255})){
+                muted = !muted;
+                if(IsAudioDeviceReady()) SetMasterVolume(muted ? 0.0f : volume);
+            }
+
+            const char *disp_txt = IsWindowFullscreen() ? "DISPLAY: FULLSCREEN" : "DISPLAY: WINDOWED";
+            if(draw_button((Rectangle){(float)(cx - 135), (float)(cy + 74), 270, 48}, disp_txt, 19, (Color){45, 70, 100, 255}, (Color){65, 98, 138, 255})){
+                ToggleFullscreen();
+            }
+
+            if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 148), 240, 48}, "BACK", 20, (Color){70, 78, 92, 255}, (Color){98, 110, 128, 255})){
+                screen_mode = SCREEN_TITLE;
+            }
+        }else if(screen_mode == SCREEN_SKINS){
+            const char *h = "SKINS & ACCESSORIES";
+            DrawText(h, cx - MeasureText(h, 34) / 2, cy - 185, 34, GOLD);
+
+            /* Live preview snake */
+            int p_size = 44;
+            int p_y = cy - 95;
+            Color p_body, p_head;
+            get_skin_colors(skin_id, &p_body, &p_head);
+            for(int i = 3; i >= 1; i--){
+                int px = cx - (2 * p_size) + (3 - i) * p_size;
+                DrawRectangle(px + 2, p_y + 2, p_size - 4, p_size - 4, p_body);
+            }
+            int p_head_x = cx - (2 * p_size) + 3 * p_size;
+            DrawRectangle(p_head_x + 2, p_y + 2, p_size - 4, p_size - 4, p_head);
+            DrawCircle((int)(p_head_x + p_size * 0.72f), (int)(p_y + p_size * 0.28f), p_size * 0.11f, BLACK);
+            DrawCircle((int)(p_head_x + p_size * 0.72f), (int)(p_y + p_size * 0.72f), p_size * 0.11f, BLACK);
+            draw_snake_accessory(p_head_x, p_y, p_size, MOVE_RIGHT, hat_id);
+
+            if(draw_button((Rectangle){(float)(cx - 165), (float)(cy + 10), 48, 42}, "<", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                skin_id = (skin_id + 2) % 3;
+            }
+            const char *s_lbl = TextFormat("Skin: %s", skin_names[skin_id]);
+            DrawText(s_lbl, cx - MeasureText(s_lbl, 19) / 2, cy + 21, 19, RAYWHITE);
+            if(draw_button((Rectangle){(float)(cx + 117), (float)(cy + 10), 48, 42}, ">", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                skin_id = (skin_id + 1) % 3;
+            }
+
+            if(draw_button((Rectangle){(float)(cx - 165), (float)(cy + 72), 48, 42}, "<", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                hat_id = (hat_id + 3) % 4;
+            }
+            const char *h_lbl = TextFormat("Hat: %s", hat_names[hat_id]);
+            DrawText(h_lbl, cx - MeasureText(h_lbl, 19) / 2, cy + 83, 19, RAYWHITE);
+            if(draw_button((Rectangle){(float)(cx + 117), (float)(cy + 72), 48, 42}, ">", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                hat_id = (hat_id + 1) % 4;
+            }
+
+            if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 148), 240, 48}, "BACK", 20, (Color){70, 78, 92, 255}, (Color){98, 110, 128, 255})){
+                screen_mode = SCREEN_TITLE;
+            }
+        }else if(screen_mode == SCREEN_HOWTO){
+            const char *h = "HOW TO PLAY";
+            DrawText(h, cx - MeasureText(h, 36) / 2, cy - 205, 36, LIME);
+
+            int ix = cx - 210;
+            int tx = cx - 170;
+            int y0 = cy - 125;
+            DrawCircle(ix, y0, 12, RED);
+            DrawText("Food: +10 x Combo, grow +1", tx, y0 - 9, 18, RAYWHITE);
+
+            DrawCircle(ix, y0 + 42, 13, GOLD);
+            DrawCircle(ix - 3, y0 + 39, 3, RAYWHITE);
+            DrawText("Golden Apple: +50 x Combo (timed)", tx, y0 + 33, 18, RAYWHITE);
+
+            DrawCircle(ix, y0 + 84, 12, PURPLE);
+            DrawText("!", ix - 2, y0 + 77, 14, WHITE);
+            DrawText("Poison Apple: -15 pts, shrink (timed)", tx, y0 + 75, 18, RAYWHITE);
+
+            DrawRectangle(ix - 11, y0 + 115, 22, 22, GOLD);
+            DrawText("?", ix - 4, y0 + 118, 15, BLACK);
+            DrawText("Booster: Speed UP / Shrink / +1 Life", tx, y0 + 117, 18, RAYWHITE);
+
+            DrawCircle(ix - 10, y0 + 168, 10, SKYBLUE);
+            DrawCircle(ix + 10, y0 + 168, 10, ORANGE);
+            DrawText("Portals A/B: Warp across the map", tx, y0 + 159, 18, RAYWHITE);
+
+            DrawRectangle(ix - 11, y0 + 199, 22, 22, (Color){190, 95, 45, 255});
+            DrawText("Obstacle: Avoid walls & orange blocks", tx, y0 + 201, 18, RAYWHITE);
+
+            const char *ctrl = "Move: WASD / Arrows  |  Fullscreen: F11  |  Replay: R";
+            DrawText(ctrl, cx - MeasureText(ctrl, 16) / 2, cy + 122, 16, SKYBLUE);
+
+            if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 160), 240, 48}, "BACK", 20, (Color){70, 78, 92, 255}, (Color){98, 110, 128, 255})){
+                screen_mode = SCREEN_TITLE;
+            }
+        }else{
+            int shake_x = (shake_timer > 0.0f) ? (rand() % 9 - 4) : 0;
+            int shake_y = (shake_timer > 0.0f) ? (rand() % 9 - 4) : 0;
+
+            draw_map(map, width, height, snake_row, snake_col, *snake_len,
+                     display_dir, *score, target_len, lives, speed_up, status,
+                     one_block_size, offset_x + shake_x, offset_y + shake_y,
+                     combo, combo_timer, poison_timer, golden_timer,
+                     level, level_up_timer, skin_id, hat_id, cur_w);
+
+            if(ring_timer > 0.0f){
+                float p = 1.0f - (ring_timer / 0.45f);
+                float rad = one_block_size * (0.3f + 1.5f * p);
+                DrawCircleLines((int)ring_x, (int)ring_y, rad, Fade(ring_color, ring_timer / 0.45f));
+            }
+            if(effect_timer > 0.0f){
+                int fw = MeasureText(effect_text, 20);
+                DrawText(effect_text, (int)(effect_x - fw / 2), (int)effect_y, 20, Fade(effect_color, effect_timer));
+            }
+            if(flash_timer > 0.0f){
+                DrawRectangle(0, 0, cur_w, cur_h, Fade(flash_color, 0.22f * (flash_timer / 0.30f)));
+            }
+            if(speed_up > 0.0f){
+                DrawRectangleLinesEx((Rectangle){0, 0, (float)cur_w, (float)cur_h}, 5.0f, Fade(SKYBLUE, 0.65f));
+            }
+
+            if(game_state != 0){
+                DrawRectangle(0, cur_h / 2 - 55, cur_w, 110, (Color){0, 0, 0, 200});
+                const char *end_msg = (game_state == 1) ? "GAME OVER!" : "YOU WIN!";
+                Color end_col = (game_state == 1) ? RED : GOLD;
+                DrawText(end_msg, cx - MeasureText(end_msg, 30) / 2, cur_h / 2 - 38, 30, end_col);
+                const char *sub_msg = "Press [R] to Play Again  |  [ESC] to Quit";
+                DrawText(sub_msg, cx - MeasureText(sub_msg, 18) / 2, cur_h / 2 + 8, 18, RAYWHITE);
+            }else if(!IsWindowFocused()){
+                DrawRectangle(0, cur_h / 2 - 25, cur_w, 50, (Color){0, 0, 0, 180});
+                const char *foc_msg = "Click inside this window to control!";
+                DrawText(foc_msg, cx - MeasureText(foc_msg, 18) / 2, cur_h / 2 - 10, 18, YELLOW);
+            }else if(!is_started){
+                const char *hint = "Press W / A / S / D to Start!";
+                int hint_w = MeasureText(hint, 16);
+                float alpha = 0.65f + 0.35f * (float)sin(GetTime() * 4.0);
+                DrawText(hint, cx - hint_w / 2, cur_h - 28, 16, Fade(LIME, alpha));
+            }
         }
 
         EndDrawing();
@@ -535,6 +898,11 @@ int spawn_safe_obstacle(int **map, int width, int height, int *snake_row, int *s
                 int cell = map[r][c];
                 if(cell == FOOD || cell == BOOSTER || cell == GOLDEN_APPLE){
                     if(is_trapped(map, width, height, r, c)){
+                        traps_item = 1;
+                        break;
+                    }
+                }else if(cell == PORTAL_ENTER || cell == PORTAL_EXIT){
+                    if(count_block(map, r, c) >= 3){
                         traps_item = 1;
                         break;
                     }
