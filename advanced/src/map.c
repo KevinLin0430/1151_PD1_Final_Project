@@ -5,22 +5,9 @@
 #include "map.h"
 #include "snake.h"
 #include "raylib.h"
-
-void set_map_size(int *width, int *height){
-    while(1){
-        printf("Please enter the map size(ex:5 5): ");
-
-        if(scanf("%d %d", width, height) == 2 && *width >= 5 && *height >= 5){
-            *width += 2;
-            *height += 2;
-            break;
-        }else{
-            printf("Invalid format or size(min 5 * 5), please try again.\n");
-            int ch;
-            while((ch =getchar()) != '\n' && ch != EOF);
-        }
-    }
-}
+#if defined(PLATFORM_WEB)
+#include <emscripten/emscripten.h>
+#endif
 
 int **create_map(int width, int height){
     int **map = (int **)malloc(height * sizeof(int *));
@@ -130,13 +117,13 @@ static void draw_snake_accessory(int head_x, int head_y, int one_block_size, int
 }
 
 static void draw_map(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len,
-                            int display_dir, int score, int target_len, int lives, float speed_up,
+                            int display_dir, int score, int high_score, int target_len, int lives, float speed_up,
                             const char *status, int one_block_size, int offset_x, int head_display,
                             int combo, float combo_timer, float poison_timer, float golden_timer, 
                             int level, float level_up_timer, int skin_id, int hat_id, int win_w){
     Color lv_color = (level_up_timer > 0.0f) ? GOLD : SKYBLUE;
     DrawText(TextFormat("LV %d", level), 16, 10, 18, lv_color);
-    const char *hud_text = TextFormat("| Score: %d | Len: %d/%d | Lives:", score, snake_len, target_len);
+    const char *hud_text = TextFormat("| Score: %d | Best: %d | Len: %d/%d | Lives:", score, high_score, snake_len, target_len);
     DrawText(hud_text, 74, 12, 15, RAYWHITE);
 
     int dot_start_x = 74 + MeasureText(hud_text, 15) + 12;
@@ -383,11 +370,8 @@ int random_generate_item_time(int **map, int width, int height, int *snake_row, 
     return 0;
 }
 
-int play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, int *score, int target_len){
-    
-    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
-    InitWindow(960, 680, "Snake Game - PD1 Final Project");
-    SetTargetFPS(60);
+int play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len,int *move, int *score, int target_len,
+                  int *inner_w, int *inner_h, int *skin_id, int *hat_id,float *volume, int *muted, int *high_score, int *screen_mode){
 
     int lives = 1;
     int level = 1;
@@ -399,7 +383,11 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
     float move_timer = 0.0f;
     int is_started = 0;
     int game_state = 0;
-    int replay = 0;
+    int action = 0;
+    int old_w = *inner_w;
+    int old_h = *inner_h;
+    int new_record = 0;
+    int record_saved = 0;
     int combo = 0;
     float combo_timer = 0.0f;
     int poison_row = -1, poison_col = -1;
@@ -408,11 +396,6 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
     float golden_timer = 0.0f;
     float special_apple_duration = 4.0f;
 
-    int screen_mode = SCREEN_TITLE;
-    float volume = 0.8f;
-    int muted = 0;
-    int skin_id = 0;
-    int hat_id = 0;
     const char *skin_names[3] = {"Classic Green", "Cyber Blue", "Flame Orange"};
     const char *hat_names[4] = {"None", "Crown", "Sunglasses", "Bow Tie"};
 
@@ -456,7 +439,7 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
             step_interval = 0.075f;
         }
 
-        if(screen_mode == SCREEN_PLAYING){
+        if(*screen_mode == SCREEN_PLAYING){
             /* Visual FX timers tick even during respawn pause */
             if(effect_timer > 0.0f){
                 effect_timer -= dt;
@@ -564,6 +547,7 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
                             }else{
                                 if(random_generate_item_time(map, width, height, snake_row, snake_col, *snake_len, POISON_APPLE, &poison_row, &poison_col)){
                                     poison_timer = 8.0f;
+                                    strcpy(status, "Poison Apple appeared!");
                                     spawned = 1;
                                 }
                             }
@@ -595,6 +579,11 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
                             queue_count = 0;
                         }
 
+                        if(*score > *high_score){
+                            *high_score = *score;
+                            new_record = 1;
+                        }
+
                         float head_cx = (float)(offset_x + snake_col[0] * one_block_size + one_block_size / 2);
                         float head_cy = (float)(offset_y + snake_row[0] * one_block_size + one_block_size / 2);
 
@@ -614,21 +603,25 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
                             effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.0f; effect_color = LIME;
                             ring_x = head_cx; ring_y = head_cy; ring_timer = 0.45f; ring_color = LIME;
                             flash_timer = 0.28f; flash_color = GOLD;
-                        }else if(*snake_len < prev_len || (*score - prev_score == 20 && *snake_len == prev_len)){
-                            strcpy(effect_text, "SHRINK!");
-                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.0f; effect_color = ORANGE;
-                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.45f; ring_color = ORANGE;
                         }else if(prev_golden > 0.0f && golden_timer == 0.0f){
                             snprintf(effect_text, sizeof(effect_text), "+%d!", *score - prev_score);
                             effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.1f; effect_color = GOLD;
                             ring_x = head_cx; ring_y = head_cy; ring_timer = 0.5f; ring_color = GOLD;
                             flash_timer = 0.28f; flash_color = GOLD;
                         }else if(prev_poison > 0.0f && poison_timer == 0.0f){
-                            strcpy(effect_text, "-15!");
-                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.0f; effect_color = PURPLE;
-                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.45f; ring_color = PURPLE;
-                            flash_timer = 0.25f; flash_color = RED;
-                            shake_timer = 0.22f;
+                            if(*score < prev_score){
+                                snprintf(effect_text, sizeof(effect_text), "POISON %d!", *score - prev_score);
+                            }else{
+                                strcpy(effect_text, "POISON!");
+                            }
+                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.1f; effect_color = PURPLE;
+                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.5f; ring_color = PURPLE;
+                            flash_timer = 0.28f; flash_color = PURPLE;
+                            shake_timer = 0.25f;
+                        }else if(*snake_len < prev_len || (*score - prev_score == 20 && *snake_len == prev_len)){
+                            strcpy(effect_text, "SHRINK!");
+                            effect_x = head_cx; effect_y = head_cy - 10; effect_timer = 1.0f; effect_color = ORANGE;
+                            ring_x = head_cx; ring_y = head_cy; ring_timer = 0.45f; ring_color = ORANGE;
                         }
 
                         int target_level = (*score / LEVEL_UP_SCORE) + 1;
@@ -661,16 +654,27 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
                                 }
                             }else{
                                 game_state = 1;
+                                if(new_record && !record_saved){
+                                    save_high_score(*high_score);
+                                    record_saved = 1;
+                                }
                             }
                         }else if(*snake_len >= target_len){
                             game_state = 2;
+                            if(new_record && !record_saved){
+                                save_high_score(*high_score);
+                                record_saved = 1;
+                            }
                         }
                     }
                 }
             }else{
                 if(IsKeyPressed(KEY_R)){
-                    replay = 1;
-                    break;
+                    *screen_mode = SCREEN_PLAYING;
+                    action = 1;
+                }else if(IsKeyPressed(KEY_T)){
+                    *screen_mode = SCREEN_TITLE;
+                    action = 1;
                 }
             }
         }
@@ -682,63 +686,89 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
         BeginDrawing();
         ClearBackground((Color){22, 26, 34, 255});
 
-        if(screen_mode == SCREEN_TITLE){
+        if(*screen_mode == SCREEN_TITLE){
             const char *title = "SNAKE GAME";
-            DrawText(title, cx - MeasureText(title, 54) / 2, cy - 175, 54, LIME);
+            DrawText(title, cx - MeasureText(title, 54) / 2, cy - 195, 54, LIME);
             const char *sub = "PD1 Final Project - Advanced Edition";
-            DrawText(sub, cx - MeasureText(sub, 18) / 2, cy - 110, 18, LIGHTGRAY);
+            DrawText(sub, cx - MeasureText(sub, 18) / 2, cy - 132, 18, LIGHTGRAY);
+            const char *meta = TextFormat("BEST: %d   |   MAP: %d x %d", *high_score, *inner_w, *inner_h);
+            DrawText(meta, cx - MeasureText(meta, 18) / 2, cy - 96, 18, (*high_score > 0) ? GOLD : SKYBLUE);
 
             if(draw_button((Rectangle){(float)(cx - 120), (float)(cy - 55), 240, 50}, "START", 22, (Color){38, 130, 72, 255}, (Color){52, 168, 92, 255})){
-                screen_mode = SCREEN_PLAYING;
+                *screen_mode = SCREEN_PLAYING;
+                if(*inner_w != old_w || *inner_h != old_h){
+                    action = 1;
+                }
             }
             if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 10), 240, 50}, "SETTINGS", 20, (Color){45, 70, 100, 255}, (Color){65, 98, 138, 255})){
-                screen_mode = SCREEN_SETTINGS;
+                *screen_mode = SCREEN_SETTINGS;
             }
             if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 75), 240, 50}, "SKINS", 20, (Color){45, 70, 100, 255}, (Color){65, 98, 138, 255})){
-                screen_mode = SCREEN_SKINS;
+                *screen_mode = SCREEN_SKINS;
             }
             if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 140), 240, 50}, "HOW TO PLAY", 20, (Color){45, 70, 100, 255}, (Color){65, 98, 138, 255})){
-                screen_mode = SCREEN_HOWTO;
+                *screen_mode = SCREEN_HOWTO;
             }
-        }else if(screen_mode == SCREEN_SETTINGS){
+        }else if(*screen_mode == SCREEN_SETTINGS){
             const char *h = "SETTINGS";
-            DrawText(h, cx - MeasureText(h, 38) / 2, cy - 165, 38, SKYBLUE);
+            DrawText(h, cx - MeasureText(h, 38) / 2, cy - 220, 38, SKYBLUE);
 
-            const char *vol_lbl = TextFormat("VOLUME: %d%%", muted ? 0 : (int)(volume * 100.0f + 0.5f));
-            DrawText(vol_lbl, cx - MeasureText(vol_lbl, 20) / 2, cy - 88, 20, RAYWHITE);
+            const char *vol_lbl = TextFormat("VOLUME: %d%%", (*muted) ? 0 : (int)((*volume) * 100.0f + 0.5f));
+            DrawText(vol_lbl, cx - MeasureText(vol_lbl, 18) / 2, cy - 150, 18, RAYWHITE);
 
-            if(draw_button((Rectangle){(float)(cx - 135), (float)(cy - 52), 48, 42}, "-", 24, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
-                volume -= 0.1f;
-                if(volume < 0.0f) volume = 0.0f;
-                muted = 0;
-                if(IsAudioDeviceReady()) SetMasterVolume(volume);
+            if(draw_button((Rectangle){(float)(cx - 135), (float)(cy - 118), 48, 40}, "-", 24, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                *volume -= 0.1f;
+                if(*volume < 0.0f) *volume = 0.0f;
+                *muted = 0;
+                if(IsAudioDeviceReady()) SetMasterVolume(*volume);
             }
-            DrawRectangle(cx - 75, cy - 38, 150, 14, DARKGRAY);
-            DrawRectangle(cx - 75, cy - 38, (int)(150.0f * (muted ? 0.0f : volume)), 14, SKYBLUE);
-            DrawRectangleLines(cx - 75, cy - 38, 150, 14, RAYWHITE);
-            if(draw_button((Rectangle){(float)(cx + 87), (float)(cy - 52), 48, 42}, "+", 24, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
-                volume += 0.1f;
-                if(volume > 1.0f) volume = 1.0f;
-                muted = 0;
-                if(IsAudioDeviceReady()) SetMasterVolume(volume);
+            DrawRectangle(cx - 75, cy - 105, 150, 14, DARKGRAY);
+            DrawRectangle(cx - 75, cy - 105, (int)(150.0f * ((*muted) ? 0.0f : (*volume))), 14, SKYBLUE);
+            DrawRectangleLines(cx - 75, cy - 105, 150, 14, RAYWHITE);
+            if(draw_button((Rectangle){(float)(cx + 87), (float)(cy - 118), 48, 40}, "+", 24, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                *volume += 0.1f;
+                if(*volume > 1.0f) *volume = 1.0f;
+                *muted = 0;
+                if(IsAudioDeviceReady()) SetMasterVolume(*volume);
             }
 
-            if(draw_button((Rectangle){(float)(cx - 135), (float)(cy + 12), 270, 48}, muted ? "AUDIO: MUTED" : "AUDIO: ON", 19,
-                           muted ? (Color){135, 50, 50, 255} : (Color){45, 70, 100, 255},
-                           muted ? (Color){170, 68, 68, 255} : (Color){65, 98, 138, 255})){
-                muted = !muted;
-                if(IsAudioDeviceReady()) SetMasterVolume(muted ? 0.0f : volume);
+            if(draw_button((Rectangle){(float)(cx - 150), (float)(cy - 60), 300, 42}, (*muted) ? "AUDIO: MUTED" : "AUDIO: ON", 18,
+                           (*muted) ? (Color){135, 50, 50, 255} : (Color){45, 70, 100, 255},
+                           (*muted) ? (Color){170, 68, 68, 255} : (Color){65, 98, 138, 255})){
+                *muted = !(*muted);
+                if(IsAudioDeviceReady()) SetMasterVolume((*muted) ? 0.0f : (*volume));
             }
 
             const char *disp_txt = IsWindowFullscreen() ? "DISPLAY: FULLSCREEN" : "DISPLAY: WINDOWED";
-            if(draw_button((Rectangle){(float)(cx - 135), (float)(cy + 74), 270, 48}, disp_txt, 19, (Color){45, 70, 100, 255}, (Color){65, 98, 138, 255})){
+            if(draw_button((Rectangle){(float)(cx - 150), (float)(cy - 6), 300, 42}, disp_txt, 18, (Color){45, 70, 100, 255}, (Color){65, 98, 138, 255})){
                 ToggleFullscreen();
             }
 
-            if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 148), 240, 48}, "BACK", 20, (Color){70, 78, 92, 255}, (Color){98, 110, 128, 255})){
-                screen_mode = SCREEN_TITLE;
+            if(draw_button((Rectangle){(float)(cx - 150), (float)(cy + 58), 48, 42}, "-", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                if(*inner_w > 5) (*inner_w)--;
             }
-        }else if(screen_mode == SCREEN_SKINS){
+            const char *w_lbl = TextFormat("MAP WIDTH: %d", *inner_w);
+            DrawText(w_lbl, cx - MeasureText(w_lbl, 18) / 2, cy + 70, 18, RAYWHITE);
+            if(draw_button((Rectangle){(float)(cx + 102), (float)(cy + 58), 48, 42}, "+", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                if(*inner_w < 24) (*inner_w)++;
+            }
+
+            if(draw_button((Rectangle){(float)(cx - 150), (float)(cy + 112), 48, 42}, "-", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                if(*inner_h > 5) (*inner_h)--;
+            }
+            const char *h_lbl = TextFormat("MAP HEIGHT: %d", *inner_h);
+            DrawText(h_lbl, cx - MeasureText(h_lbl, 18) / 2, cy + 124, 18, RAYWHITE);
+            if(draw_button((Rectangle){(float)(cx + 102), (float)(cy + 112), 48, 42}, "+", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
+                if(*inner_h < 20) (*inner_h)++;
+            }
+
+            const char *size_hint = "Map size applies when you press START";
+            DrawText(size_hint, cx - MeasureText(size_hint, 14) / 2, cy + 164, 14, GRAY);
+
+            if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 190), 240, 48}, "BACK", 20, (Color){70, 78, 92, 255}, (Color){98, 110, 128, 255})){
+                *screen_mode = SCREEN_TITLE;
+            }
+        }else if(*screen_mode == SCREEN_SKINS){
             const char *h = "SKINS & ACCESSORIES";
             DrawText(h, cx - MeasureText(h, 34) / 2, cy - 185, 34, GOLD);
 
@@ -746,7 +776,7 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
             int p_size = 44;
             int p_y = cy - 95;
             Color p_body, p_head;
-            get_skin_colors(skin_id, &p_body, &p_head);
+            get_skin_colors(*skin_id, &p_body, &p_head);
             for(int i = 3; i >= 1; i--){
                 int px = cx - (2 * p_size) + (3 - i) * p_size;
                 DrawRectangle(px + 2, p_y + 2, p_size - 4, p_size - 4, p_body);
@@ -755,30 +785,30 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
             DrawRectangle(p_head_x + 2, p_y + 2, p_size - 4, p_size - 4, p_head);
             DrawCircle((int)(p_head_x + p_size * 0.72f), (int)(p_y + p_size * 0.28f), p_size * 0.11f, BLACK);
             DrawCircle((int)(p_head_x + p_size * 0.72f), (int)(p_y + p_size * 0.72f), p_size * 0.11f, BLACK);
-            draw_snake_accessory(p_head_x, p_y, p_size, MOVE_RIGHT, hat_id);
+            draw_snake_accessory(p_head_x, p_y, p_size, MOVE_RIGHT, *hat_id);
 
             if(draw_button((Rectangle){(float)(cx - 165), (float)(cy + 10), 48, 42}, "<", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
-                skin_id = (skin_id + 2) % 3;
+                *skin_id = (*skin_id + 2) % 3;
             }
-            const char *s_lbl = TextFormat("Skin: %s", skin_names[skin_id]);
+            const char *s_lbl = TextFormat("Skin: %s", skin_names[*skin_id]);
             DrawText(s_lbl, cx - MeasureText(s_lbl, 19) / 2, cy + 21, 19, RAYWHITE);
             if(draw_button((Rectangle){(float)(cx + 117), (float)(cy + 10), 48, 42}, ">", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
-                skin_id = (skin_id + 1) % 3;
+                *skin_id = (*skin_id + 1) % 3;
             }
 
             if(draw_button((Rectangle){(float)(cx - 165), (float)(cy + 72), 48, 42}, "<", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
-                hat_id = (hat_id + 3) % 4;
+                *hat_id = (*hat_id + 3) % 4;
             }
-            const char *h_lbl = TextFormat("Hat: %s", hat_names[hat_id]);
+            const char *h_lbl = TextFormat("Hat: %s", hat_names[*hat_id]);
             DrawText(h_lbl, cx - MeasureText(h_lbl, 19) / 2, cy + 83, 19, RAYWHITE);
             if(draw_button((Rectangle){(float)(cx + 117), (float)(cy + 72), 48, 42}, ">", 22, (Color){45, 70, 100, 255}, (Color){70, 105, 145, 255})){
-                hat_id = (hat_id + 1) % 4;
+                *hat_id = (*hat_id + 1) % 4;
             }
 
             if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 148), 240, 48}, "BACK", 20, (Color){70, 78, 92, 255}, (Color){98, 110, 128, 255})){
-                screen_mode = SCREEN_TITLE;
+                *screen_mode = SCREEN_TITLE;
             }
-        }else if(screen_mode == SCREEN_HOWTO){
+        }else if(*screen_mode == SCREEN_HOWTO){
             const char *h = "HOW TO PLAY";
             DrawText(h, cx - MeasureText(h, 36) / 2, cy - 205, 36, LIME);
 
@@ -807,21 +837,21 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
             DrawRectangle(ix - 11, y0 + 199, 22, 22, (Color){190, 95, 45, 255});
             DrawText("Obstacle: Avoid walls & orange blocks", tx, y0 + 201, 18, RAYWHITE);
 
-            const char *ctrl = "Move: WASD / Arrows  |  Fullscreen: F11  |  Replay: R";
+            const char *ctrl = "Move: WASD / Arrows  |  Fullscreen: F11  |  Replay: R  |  Title: T";
             DrawText(ctrl, cx - MeasureText(ctrl, 16) / 2, cy + 122, 16, SKYBLUE);
 
             if(draw_button((Rectangle){(float)(cx - 120), (float)(cy + 160), 240, 48}, "BACK", 20, (Color){70, 78, 92, 255}, (Color){98, 110, 128, 255})){
-                screen_mode = SCREEN_TITLE;
+                *screen_mode = SCREEN_TITLE;
             }
         }else{
             int shake_x = (shake_timer > 0.0f) ? (rand() % 9 - 4) : 0;
             int shake_y = (shake_timer > 0.0f) ? (rand() % 9 - 4) : 0;
 
             draw_map(map, width, height, snake_row, snake_col, *snake_len,
-                     display_dir, *score, target_len, lives, speed_up, status,
+                     display_dir, *score, *high_score, target_len, lives, speed_up, status,
                      one_block_size, offset_x + shake_x, offset_y + shake_y,
                      combo, combo_timer, poison_timer, golden_timer,
-                     level, level_up_timer, skin_id, hat_id, cur_w);
+                     level, level_up_timer, *skin_id, *hat_id, cur_w);
 
             if(ring_timer > 0.0f){
                 float p = 1.0f - (ring_timer / 0.45f);
@@ -840,12 +870,20 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
             }
 
             if(game_state != 0){
-                DrawRectangle(0, cur_h / 2 - 55, cur_w, 110, (Color){0, 0, 0, 200});
+                int box_h = new_record ? 148 : 124;
+                int box_y = cy - box_h / 2;
+                DrawRectangle(0, box_y, cur_w, box_h, (Color){0, 0, 0, 205});
                 const char *end_msg = (game_state == 1) ? "GAME OVER!" : "YOU WIN!";
                 Color end_col = (game_state == 1) ? RED : GOLD;
-                DrawText(end_msg, cx - MeasureText(end_msg, 30) / 2, cur_h / 2 - 38, 30, end_col);
-                const char *sub_msg = "Press [R] to Play Again  |  [ESC] to Quit";
-                DrawText(sub_msg, cx - MeasureText(sub_msg, 18) / 2, cur_h / 2 + 8, 18, RAYWHITE);
+                DrawText(end_msg, cx - MeasureText(end_msg, 30) / 2, box_y + 16, 30, end_col);
+                int next_y = box_y + 52;
+                if(new_record){
+                    const char *rec_msg = TextFormat("NEW HIGH SCORE: %d!", *high_score);
+                    DrawText(rec_msg, cx - MeasureText(rec_msg, 20) / 2, next_y, 20, GOLD);
+                    next_y += 28;
+                }
+                const char *sub_msg = "Press [R] to Play Again  |  [T] Title  |  [ESC] Quit";
+                DrawText(sub_msg, cx - MeasureText(sub_msg, 17) / 2, next_y + 4, 17, RAYWHITE);
             }else if(!IsWindowFocused()){
                 DrawRectangle(0, cur_h / 2 - 25, cur_w, 50, (Color){0, 0, 0, 180});
                 const char *foc_msg = "Click inside this window to control!";
@@ -859,10 +897,16 @@ int play_continue(int **map, int width, int height, int *snake_row, int *snake_c
         }
 
         EndDrawing();
+
+        if(action != 0){
+            break;
+        }
     }
 
-    CloseWindow();
-    return replay;
+    if(new_record && !record_saved){
+        save_high_score(*high_score);
+    }
+    return action;
 }
 
 int spawn_safe_obstacle(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len){
@@ -958,4 +1002,35 @@ void spawn_portals(int **map, int width, int height, int *snake_row, int *snake_
         map[r][c] = PORTAL_EXIT;
         return;
     }
+}
+
+int load_high_score(void){
+#if defined(PLATFORM_WEB)
+    return EM_ASM_INT({
+        var val = window.localStorage.getItem('snake_pd1_highscore');
+        return val ? parseInt(val, 10) || 0 : 0;
+    });
+#else
+    FILE *fp = fopen("highscore.txt", "r");
+    if(fp == NULL) return 0;
+    int hs = 0;
+    if(fscanf(fp, "%d", &hs) != 1 || hs < 0){
+        hs = 0;
+    }
+    fclose(fp);
+    return hs;
+#endif
+}
+
+void save_high_score(int score){
+#if defined(PLATFORM_WEB)
+    EM_ASM({
+        window.localStorage.setItem('snake_pd1_highscore', String($0));
+    }, score);
+#else
+    FILE *fp = fopen("highscore.txt", "w");
+    if(fp == NULL) return;
+    fprintf(fp, "%d\n", score);
+    fclose(fp);
+#endif
 }

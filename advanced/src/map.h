@@ -19,7 +19,6 @@
 #define SCREEN_HOWTO 16
 #define SCREEN_PLAYING 17
 
-void set_map_size(int *width, int *height);
 int **create_map(int width, int height);
 void record_map(int **map, int width, int height);
 void free_map(int **map, int height);
@@ -28,8 +27,11 @@ int leads_to_dead_end(int **map, int width, int height, int prev_r, int prev_c, 
 int is_trapped(int **map, int width, int height, int row, int col);
 void random_generate_item(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len, int item_type);
 int random_generate_item_time(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len, int item_type, int *out_row, int *out_col);
-int play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len, int *move, int *score, int target_len);
+int play_continue(int **map, int width, int height, int *snake_row, int *snake_col, int *snake_len,int *move, int *score, int target_len,
+                  int *inner_w, int *inner_h, int *skin_id, int *hat_id,float *volume, int *muted, int *high_score, int *screen_mode);
 int spawn_safe_obstacle(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len);
 void spawn_portals(int **map, int width, int height, int *snake_row, int *snake_col, int snake_len);
+int load_high_score(void);
+void save_high_score(int score);
 
 #endif
