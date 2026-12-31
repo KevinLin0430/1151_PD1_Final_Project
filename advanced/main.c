@@ -4,15 +4,28 @@
 #include "src/map.h"
 #include "src/snake.h"
 #include "src/booster.h"
+#include "raylib.h"
 
 int main(void){
     srand((int)time(NULL));
-    
-    while(1){
-        int width = 0, height = 0, score = 0;
 
-        set_map_size(&width, &height);
-        printf("OK, the map size is %d * %d.\n", width - 2, height - 2);
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+    InitWindow(960, 680, "Snake Game - PD1 Final Project");
+    SetTargetFPS(60);
+    
+    int inner_w = 12;
+    int inner_h = 12;
+    int skin_id = 0;
+    int hat_id = 0;
+    float volume = 0.8f;
+    int muted = 0;
+    int high_score = load_high_score();
+    int screen_mode = SCREEN_TITLE;
+
+    while(1){
+        int width = inner_w + 2;
+        int height = inner_h + 2;
+        int score = 0;
 
         int **map = create_map(width, height);
         if(map == NULL){
@@ -36,7 +49,7 @@ int main(void){
         int move = MOVE_RIGHT;
         record_snake(snake_row, snake_col, &snake_len, &move, width, height);
 
-        int inner_area = (width - 2) * (height - 2);
+        int inner_area = inner_w * inner_h;
         int num_obstacle = inner_area / 12;
         int target_len = 3 + (inner_area - num_obstacle) / 2;
 
@@ -46,7 +59,10 @@ int main(void){
         random_generate_item(map, width, height, snake_row, snake_col, snake_len, FOOD);
         random_generate_item(map, width, height, snake_row, snake_col, snake_len, BOOSTER);
 
-        int replay = play_continue(map, width, height, snake_row, snake_col, &snake_len, &move, &score, target_len);
+        int replay = play_continue(map, width, height, snake_row, snake_col, &snake_len,
+                                   &move, &score, target_len,
+                                   &inner_w, &inner_h, &skin_id, &hat_id,
+                                   &volume, &muted, &high_score, &screen_mode);
 
         free(snake_row);
         free(snake_col);
@@ -57,6 +73,7 @@ int main(void){
         }
     }
 
+    CloseWindow();
     printf("Thanks for playing!\n");
     return 0;
 }
